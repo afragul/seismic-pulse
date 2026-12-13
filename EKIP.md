@@ -6,6 +6,8 @@ HPDP dönem projesi: Ridgecrest 2019 deprem dizisi üzerinde Kappa mimarili depr
 Ödev metni: `Seismic_Pulse_Term_Project.pdf` (v4). Kurs paketinin dosyaları (README.md, producers/, scorer/,
 seismohelpers/, fixtures/, docker/docker-compose.yml …) **olduğu gibi kalır, değiştirmiyoruz**: checksum ile doğrulanır.
 
+Açık işler ve kim ne yapıyor: [YAPILACAKLAR.md](YAPILACAKLAR.md). Kodlama ajanları (Claude Code, Codex …) için kurallar: [AGENTS.md](AGENTS.md).
+
 ## Klasörler
 
 | Klasör | Ne var |
