@@ -1,0 +1,20 @@
+{
+  "rule_version": "v1",
+  "uc1": {
+    "trigger_on": 4.0,
+    "trigger_off": 1.5,
+    "gap_reset_ms": 1000,
+    "lateness_ms": 5000,
+    "dedup_memory_ms": 600000
+  },
+  "uc2": {
+    "assoc_window_ms": 15000,
+    "assoc_radius_km": 150.0,
+    "preliminary_at": 3,
+    "confirmed_at": 4,
+    "match_window_ms": 30000,
+    "match_radius_km": 150.0,
+    "rematch_window_ms": 60000,
+    "unmatched_after_ms": 86400000
+  }
+}

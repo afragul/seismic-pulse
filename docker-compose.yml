@@ -1,0 +1,22 @@
+# Ekip compose dosyası: kurs kümesini (Kafka, HDFS, Hive) olduğu gibi alır, yanına Spark ekler.
+# Kurs dosyası docker/docker-compose.yml değiştirilmez (checksum).
+#   docker compose up -d --build        # hepsini başlat
+#   docker compose exec spark bash      # Spark konteynerine gir
+include:
+  - docker/docker-compose.yml
+
+services:
+  spark:
+    build: ./docker/spark
+    hostname: spark
+    command: ["sleep", "infinity"]   # job'lar `docker compose exec spark spark-submit ...` ile başlatılır
+    ports: ["${SPARK_UI_PORT:-4040}:4040"]
+    environment:
+      PYTHONPATH: /work:/work/seismohelpers/python
+      SPARK_PACKAGES: org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.1,org.apache.spark:spark-avro_2.13:4.0.1
+      KAFKA_BOOTSTRAP: kafka:19092
+      HDFS_URI: hdfs://namenode:8020
+    volumes:
+      - ./:/work
+      - ./docker/conf/core-site.xml:/opt/spark/conf/core-site.xml:ro
+    depends_on: [kafka, namenode]

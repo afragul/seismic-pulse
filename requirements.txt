@@ -1,0 +1,10 @@
+obspy>=1.4
+fastavro
+pyarrow>=15
+pandas>=2.2
+numpy<3
+scipy>=1.13
+confluent-kafka
+pyspark==4.0.1
+pytest
+cramjam

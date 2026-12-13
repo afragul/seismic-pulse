@@ -1,0 +1,16 @@
+{
+  "model_name": "uc4_magnitude",
+  "model_version": "v0",
+  "type": "linear",
+  "feature_version": "uc4-f1",
+  "features": ["mean_log10_pd", "mean_tauc", "mean_log_dist"],
+  "coefficients": {
+    "intercept": 7.494,
+    "mean_log10_pd": 1.372,
+    "mean_tauc": 0.0,
+    "mean_log_dist": 1.885
+  },
+  "alert_threshold": 4.0,
+  "baseline": 2.9,
+  "note": "Eğitilmemiş başlangıç modeli: Wu & Zhao (2006) Pd-büyüklük-mesafe ilişkisinden (log Pd[cm] = -3.463 + 0.729 M - 1.374 log R) türetildi; Pd metre cinsinden (+2), R yerine mean_log_dist. UC4 eğitimi v1'i üretir. baseline: eğitim verisinin ortalama büyüklüğü yerine şimdilik sabit."
+}

@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# İndirilen miniSEED dosyaları (S3 önbelleği) ve büyük ara çıktılar
+cache/
+.cache/
+*.ms
+export/
+out/
+checkpoints/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Producer'ların yazdığı çalıştırma günlüğü (her makinede farklı)
+replay_log.jsonl
+
+# macOS / editör
+.DS_Store
+.idea/
+.vscode/
+
+# Kurs paketinin veri klasörü (~200 MB, ~8000 dosya) git'e girmez: herkeste course-assets-v1.zip'ten var
+data/
