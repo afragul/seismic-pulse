@@ -11,10 +11,12 @@ mesajların kendisinden türetilir; bu yüzden sonuç batch sınırlarından ba�
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import sys
-from typing import Iterator
+import zlib
+from typing import Iterator, Optional
 
 import pandas as pd
 
@@ -37,7 +39,11 @@ OUT_COLS = [("rtype", StringType()), ("candidate_id", StringType()), ("state", S
             ("third_chunk_arrival_wall_ms", LongType()), ("ready_wall_ms", LongType()),
             ("stats_json", StringType()), ("emitted_wall_ms", LongType())]
 OUT_SCHEMA = StructType([StructField(n, t) for n, t in OUT_COLS])
-STATE_SCHEMA = StructType([StructField("json", StringType())])
+STATE_CHUNK_SCHEMA = StructType([
+    StructField("idx", IntegerType()),
+    StructField("chunk", StringType()),
+])
+CHUNK_SIZE = 16384  # 16 KB: Spark 4.0 state server büyük tekil ValueState pickle hatasını önler
 
 # Ridgecrest çevresi: ağın 150 km'si + pay. Bölge dışı yayınlar UC2'ye hiç girmez (UC3 hepsini okur).
 CAT_BOX = {"lat": (33.0, 38.6), "lon": (-121.0, -114.2)}
@@ -50,13 +56,28 @@ class UC2Processor(StatefulProcessor):
     def init(self, handle: StatefulProcessorHandle) -> None:
         from pulse.uc2 import Network
         self.Network = Network
-        self.state = handle.getValueState("network", STATE_SCHEMA)
+        self.state = handle.getListState("network_chunks", STATE_CHUNK_SCHEMA)
         self.sta = {k: (float(v["lat"]), float(v["lon"])) for k, v in common.load_stations(self.stations_csv).items()}
+
+    def _load_state(self) -> Optional[dict]:
+        if not self.state.exists():
+            return None
+        parts = sorted(self.state.get(), key=lambda x: x[0])
+        if not parts:
+            return None
+        raw = base64.b64decode("".join(p[1] for p in parts))
+        return json.loads(zlib.decompress(raw).decode("utf-8"))
+
+    def _save_state(self, state_dict: dict) -> None:
+        raw = json.dumps(state_dict, separators=(",", ":")).encode("utf-8")
+        b64 = base64.b64encode(zlib.compress(raw, level=1)).decode("ascii")
+        self.state.clear()
+        for idx, pos in enumerate(range(0, len(b64), CHUNK_SIZE)):
+            self.state.appendValue((idx, b64[pos:pos + CHUNK_SIZE]))
 
     def handleInputRows(self, key, rows: Iterator[pd.DataFrame], timerValues) -> Iterator[pd.DataFrame]:
         rx = common.now_ms()
-        st = self.state.get() if self.state.exists() else None
-        net = self.Network(self.sta, self.rules, self.model, json.loads(st[0]) if st else None)
+        net = self.Network(self.sta, self.rules, self.model, self._load_state())
         batch = pd.concat(list(rows), ignore_index=True).sort_values(["src", "kpart", "koff"])
         for src, val in zip(batch["src"], batch["value"]):
             m = json.loads(val)
@@ -64,7 +85,7 @@ class UC2Processor(StatefulProcessor):
                 m["type"] = "trig_heartbeat" if src == 0 else "cat_heartbeat"
             net.on_message(m, rx)
         out = net.step(rx)
-        self.state.update((json.dumps(net.to_state(), separators=(",", ":")),))
+        self._save_state(net.to_state())
         wall = common.now_ms()
         recs = [{"rtype": "stats", "stats_json": json.dumps(dict(net.stats, trig_wm=net.trig_wm, cat_wm=net.cat_wm,
                                                                   open=len(net.open), cands=len(net.cands))),
@@ -96,8 +117,15 @@ def build(spark, a, rules, model):
     cat = cat.filter((F.get_json_object("value", "$.type") != "publication") |
                      (lat.between(*CAT_BOX["lat"]) & lon.between(*CAT_BOX["lon"])))
     if a.end:
-        end = F.timestamp_millis(F.lit(common_iso(a.end)))
-        trig, cat = trig.filter(F.col("timestamp") < end), cat.filter(F.col("timestamp") < end)
+        end_ms = common_iso(a.end)
+        # Spark Kafka sink'i seis.triggers mesajlarına duvar saati (2026) bastığı için JSON olay zamanına bakılır
+        trig_ev_ms = F.coalesce(
+            F.get_json_object("value", "$.trigger_event_ms").cast("long"),
+            F.get_json_object("value", "$.ready_event_ms").cast("long"),
+            F.get_json_object("value", "$.event_ms").cast("long"),
+        )
+        trig = trig.filter(trig_ev_ms < F.lit(end_ms))
+        cat = cat.filter(F.col("timestamp") < F.timestamp_millis(F.lit(end_ms)))
     both = trig.unionByName(cat).drop("timestamp").withColumn("k", F.lit("net"))
     return both.groupBy("k").transformWithStateInPandas(
         statefulProcessor=UC2Processor(rules, model, os.path.join(common.ROOT, "data", "stations.csv")),

@@ -24,8 +24,8 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | İş | Sahip | Durum | Not |
 |---|---|---|---|
 | Association + yaşam döngüsü + greedy eşleştirme (`pulse/uc2.py`) | | ✅ | testlerde resmi eşleştirmeyle aynı |
-| Spark job (`jobs/uc2_job.py`) | | ✅ | Dev: eşleşme %90, uyum %95 (`dev-uc2-live-001`) |
-| Kabul örnekleri: bir REVISED, bir UNMATCHED → MATCHED, yoğun bir saat replay sonrası birebir aynı | | ⏳ | Hive sorgusu + ekran görüntüsü |
+| Spark job (`jobs/uc2_job.py`) | | ✅ | Dev: eşleşme %90,2, uyum %99,4 (`dev-uc2-live-003` = `dev-uc2-bnd-003`) |
+| Kabul örnekleri: bir REVISED, bir UNMATCHED → MATCHED, yoğun bir saat replay sonrası birebir aynı | | ✅ | 645 REVISED, 6 UNMATCHED→MATCHED, M7.1 saati 29/29 1-1 ve 0 fark (`scripts/uc2_accept.py` + Hive) |
 | Tam veri metrikleri (eşleşme oranı, günlük yanlış aday, DISCARDED payı, time-to-match) | | ⛔ | disk |
 
 ## UC3 — Bölge profilleri ve 7 günlük tahmin (15) — diske ihtiyaç yok, sadece katalog
