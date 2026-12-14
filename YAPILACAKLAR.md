@@ -31,16 +31,16 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 ## UC3 — Bölge profilleri ve 7 günlük tahmin (15) — diske ihtiyaç yok, sadece katalog
 | İş | Sahip | Durum | Not |
 |---|---|---|---|
-| Hücre başına `event_id → son sürüm` haritası (revizyon hücre değiştirebilir) | | ⏳ | `data/regions.geojson`, 140 hücre |
-| Slot tick'lerinde (00/06/12/18 UTC) tüm hücreler için özellikler, `available_at ≤ t` | | ⏳ | n_1d, n_7d, n_30d, n_m3_30d, max_mag_7d, hours_since_m3, rate_ratio_7d, fault_km |
-| `region_profiles_pq` tablosu (kontrat) | | ⏳ | |
-| `forecast_m3_7d` lojistik regresyon (Spark MLlib) + base rate `1 − exp(−7λ)` | | ⏳ | tahminler asla yeniden yazılmaz |
-| Etiketler: `t + 14 gün`de karar, öncesi `PENDING_LABEL` | | ⏳ | |
-| Warm-up: 2019-07-04 öncesi slotlar `is_warmup` | | ⏳ | |
-| Kabul: 3 hücrenin n_30d'si bağımsız Hive sorgusuyla aynı | | ⏳ | |
-| Kabul: revizyon fixture'ları (M2.9 → M3.1, hücre değiştiren olay) | | ⏳ | `fixtures/revision_m29_to_m31.csv`, `fixtures/revision_moves_cell.csv` |
-| Kabul: 2018 ve 2019 Brier + Brier skill, 2019 için 10 kutulu kalibrasyon grafiği | | ⏳ | sadece olgun etiketler |
-| Kabul: Ridgecrest hücresi 4–17 Temmuz grafiği, M6.4 ve M7.1 işaretli + yorum paragrafı | | ⏳ | |
+| Hücre başına `event_id → son sürüm` haritası (revizyon hücre değiştirebilir) | | ✅ | `pulse/uc3.py`, 140 hücre |
+| Slot tick'lerinde (00/06/12/18 UTC) tüm hücreler için özellikler, `available_at ≤ t` | | ✅ | `jobs/uc3_job.py` (`uc3-live-002` = `uc3-bnd-002`) |
+| `region_profiles_pq` tablosu (kontrat) | | ✅ | 24.640 satır (`uc3-bnd-002`) |
+| `forecast_m3_7d` lojistik regresyon (Spark MLlib) + base rate `1 − exp(−7λ)` | | ✅ | `jobs/train_uc3.py` → `models/forecast_m3_7d/v1.json` (`train-uc3-v1`) |
+| Etiketler: `t + 14 gün`de karar, öncesi `PENDING_LABEL` | | ✅ | `pulse/uc3.py::delayed_label`, `tests/test_uc3.py` |
+| Warm-up: 2019-07-04 öncesi slotlar `is_warmup` | | ✅ | `uc3-live-002` / `uc3-bnd-002` |
+| Kabul: 3 hücrenin n_30d'si bağımsız Hive sorgusuyla aynı | | ✅ | 5/5 hücre `exact_match=true` (`uc3-bnd-002`) |
+| Kabul: revizyon fixture'ları (M2.9 → M3.1, hücre değiştiren olay) | | ✅ | `tests/test_uc3.py` (63 passed) |
+| Kabul: 2018 ve 2019 Brier + Brier skill, 2019 için 10 kutulu kalibrasyon grafiği | | ✅ | 2018 BSS 0,2947 · 2019 BSS 0,3230 (`uc3-eval-live-003`), `docs/uc3_calibration_2019.png` |
+| Kabul: Ridgecrest hücresi 4–17 Temmuz grafiği, M6.4 ve M7.1 işaretli + yorum paragrafı | | ✅ | `docs/uc3_ridgecrest_2019_07.png` (`uc3-live-002`) |
 
 ## UC4 — Erken büyüklük ve alarm gecikmesi (10)
 | İş | Sahip | Durum | Not |
@@ -60,7 +60,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | JSON model formatı + tek skorlama fonksiyonu (`pulse/ml.py`) | | ✅ | |
 | Ortak tablolar `model_name` kolonlu: training set, registry, predictions, labels, evaluation | | ⏳ | |
 | Gecikmeli etiket join'i: etiket gelince ve değişince yeniden değerlendir | | ⏳ | |
-| Eğitim ve canlıda aynı özellik fonksiyonları, point-in-time training set | | 🟡 | UC4 hazır, UC3 yok |
+| Eğitim ve canlıda aynı özellik fonksiyonları, point-in-time training set | | ✅ | UC3 + UC4 aynı `pulse/` fonksiyonları |
 
 ## Deneyler (Kappa 15 · Robustness 20)
 | # | İş | Sahip | Durum | Not |

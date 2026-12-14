@@ -25,3 +25,5 @@ replay_log.jsonl
 
 # Kurs paketinin veri klasörü (~200 MB, ~8000 dosya) git'e girmez: herkeste course-assets-v1.zip'ten var
 data/
+
+.env
