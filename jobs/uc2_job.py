@@ -184,7 +184,7 @@ def main():
     ap.add_argument("--rule-version", default="v1")
     ap.add_argument("--triggers-topic", default=None, help="varsayılan seis.triggers.<rule_version>")
     ap.add_argument("--candidates-topic", default=None, help="varsayılan: live -> seis.candidates.<rv>, bounded -> yok")
-    ap.add_argument("--model", default="uc4_magnitude:v0", help="UC4 modeli ad:versiyon (models/ altında)")
+    ap.add_argument("--model", default="eew_magnitude:v0", help="UC4 modeli ad:versiyon (models/ altında)")
     ap.add_argument("--catalog-start", default="2019-06-27T00:00:00Z",
                     help="katalog akışı bu olay zamanından okunur (eşleştirme penceresi 8 gün geriye bakar)")
     ap.add_argument("--end", help="olay zamanı sonu (ISO, hariç)")

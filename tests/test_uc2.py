@@ -19,7 +19,7 @@ STA = {r["seed_id"]: (float(r["lat"]), float(r["lon"])) for r in csv.DictReader(
 DEV = ["CI.CLC..HHZ", "CI.TOW2..HHZ", "CI.SRT..HHZ", "CI.JRC2..HHZ", "CI.SLA..HHZ"]
 T0 = 1562383200000  # 2019-07-06 03:20:00Z
 RULES = load_rules("v1")
-MODEL = load_model("uc4_magnitude", "v0")
+MODEL = load_model("eew_magnitude", "v0")
 
 
 def trig(seed, t, kind="TRIGGER_ON"):
@@ -197,4 +197,5 @@ def test_uc4_prediction_when_features_complete():
     p = preds[0]
     assert p["entity_id"] == candidate_id(T0, DEV[0])
     assert p["features"]["mean_log10_pd"] == pytest.approx(-5.0)
-    assert p["third_chunk_arrival_wall_ms"] == 1002 and p["event_ms"] == T0 + 5000
+    assert p["third_chunk_arrival_wall_ms"] == 1002 and p["event_ms"] == T0
+    assert p["ready_event_ms"] == T0 + 5000
