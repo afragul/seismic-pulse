@@ -215,7 +215,8 @@ class Network:
             out.append({"type": "prediction", "entity_id": c["cid"], "features": feats, "prediction": pred,
                         "baseline": float(self.model.get("baseline", float("nan"))),
                         "alerted": bool(pred >= self.model.get("alert_threshold", 4.0)),
-                        "event_ms": max(f["ready"] for f in fs),
+                        "event_ms": c["first_t"],  # kontrat: ilk tetik zamanı
+                        "ready_event_ms": max(f["ready"] for f in fs),
                         "third_chunk_arrival_wall_ms": max(f["arr_wall"] for f in fs),
                         "ready_wall_ms": max([f["rx_wall"] for f in fs] + c["rx"][:self.n_pre]),
                         "first_trigger_event_ms": c["first_t"], "stations": c["stations"][:self.n_pre]})

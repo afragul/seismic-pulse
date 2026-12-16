@@ -80,8 +80,8 @@ Teknoloji spike'ının sonuçları ve karşılaşılan sorunlar: [docs/spike.md]
 | Teknoloji spike (keyed state, timer, live = bounded, Avro → Hive) | ✅ [docs/spike.md](docs/spike.md) |
 | UC1 Spark job'u (`jobs/uc1_job.py`), live + bounded, idempotent yazım | ✅ Dev günü üzerinde puanlanıyor |
 | UC2 association + katalog eşleştirme (`pulse/uc2.py`, `jobs/uc2_job.py`) | ✅ Dev günü: eşleşme %90, resmi eşleştirmeyle uyum %95 |
-| UC3 bölge profilleri + tahmin | ⏳ |
-| UC4 erken büyüklük: Pd/τc UC1'de, tahmin UC2'de | 🟡 boru hattı çalışıyor (v0 literatür modeli); eğitim (v1) sırada |
+| UC3 bölge profilleri + tahmin | ✅ `forecast_m3_7d` v1 |
+| UC4 erken büyüklük: Pd/τc UC1'de, tahmin UC2'de | 🟡 v0 çalışıyor; v1 eğitim kodu hazır (`jobs/train_uc4.py`), Spark koşusu bekliyor |
 | ML platformu (JSON model, tek skorlama fonksiyonu: `pulse/ml.py`) | 🟡 skorlama hazır; eğitim job'ları sırada |
 | Tam veri (40 istasyon × 14 gün) | ⛔ disk: ~11 GB miniSEED + Kafka ~6-10 GB gerekiyor |
 | Deneyler (reconciliation, jitter, v2, kill/restart, performans) | ⏳ |

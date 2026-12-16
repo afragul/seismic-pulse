@@ -8,6 +8,8 @@ import os
 import fastavro
 import pyarrow.parquet as papq
 
+UC4_NAMES = ("eew_magnitude", "uc4_magnitude")  # ikincisi: kontrat adına geçmeden önceki koşular
+
 
 def load_table(export: str, table: str, run_id: str) -> list:
     rows = []
@@ -51,8 +53,8 @@ def main():
     st_c = "AYNI" if (diff_c == 0 and dl == 0 and db == 0 and len(sl) > 0) else f"FARKLI ({diff_c})"
     print(f"candidates      : {a.live_run}={len(sl)} {a.bnd_run}={len(sb)} kopya=({dl}, {db}) fark={diff_c} -> {st_c}")
 
-    pl = [r for r in load_table(a.export, "predictions_avro", a.live_run) if r.get("model_name") == "uc4_magnitude"]
-    pb = [r for r in load_table(a.export, "predictions_pq", a.bnd_run) if r.get("model_name") == "uc4_magnitude"]
+    pl = [r for r in load_table(a.export, "predictions_avro", a.live_run) if r.get("model_name") in UC4_NAMES]
+    pb = [r for r in load_table(a.export, "predictions_pq", a.bnd_run) if r.get("model_name") in UC4_NAMES]
 
     def pred_set(rows):
         items = [

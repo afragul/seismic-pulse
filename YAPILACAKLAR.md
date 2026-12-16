@@ -46,9 +46,9 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | İş | Sahip | Durum | Not |
 |---|---|---|---|
 | Pd / τc (UC1) + özellikler ve tahmin (UC2), zaman alanları | | ✅ | v0 literatür modeli |
-| Eğitim satırları: `training_windows` olaylarını aynı UC1+UC2 koduyla bounded koş | | ⏳ | `data/training_windows/` (88 MB, yerelde) |
-| Hariç kalan olayları büyüklük ve istasyona göre raporla (pick ±1 s) | | ⏳ | |
-| v1 modeli Spark MLlib ile: 2010–2017 eğitim, 2018 doğrulama | | ⏳ | `models/uc4_magnitude/v1.json` |
+| Eğitim satırları: `training_windows` olaylarını aynı UC1+UC2 koduyla bounded koş | | 🟡 | Kod hazır: `scripts/training_producer.py`, `pulse/uc4.py`; Spark koşusu bekliyor (komutlar `jobs/train_uc4.py` başında) |
+| Hariç kalan olayları büyüklük ve istasyona göre raporla (pick ±1 s) | | 🟡 | Kod hazır (`exclusion_report`). Spark'sız ön izleme: 492 olaydan 306 kullanıldı, 186 elendi; resmi sayılar Spark koşusundan |
+| v1 modeli Spark MLlib ile: 2010–2017 eğitim, 2018 doğrulama | | 🟡 | `jobs/train_uc4.py` yazıldı, henüz koşulmadı → `models/eew_magnitude/v1.json`. Model adı kontrattaki `eew_magnitude` oldu (scorer bunu arıyor) |
 | MAE 2018 ve 2019 canlı; M≥4 için hit / miss / false alarm | | ⏳ | DISCARDED adaya alarm = false |
 | Gecikmeler: scoring ve end-to-end, medyan + p95 | | ⏳ | |
 | `--speed 1` pencerelerinde M6.4 ve M7.1 için şehir başına lead time, blind zone şehirleri | | ⏳ | S dalgası 3,5 km/s |
