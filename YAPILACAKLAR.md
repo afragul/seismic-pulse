@@ -46,13 +46,13 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | İş | Sahip | Durum | Not |
 |---|---|---|---|
 | Pd / τc (UC1) + özellikler ve tahmin (UC2), zaman alanları | | ✅ | v0 literatür modeli |
-| Eğitim satırları: `training_windows` olaylarını aynı UC1+UC2 koduyla bounded koş | | 🟡 | Kod hazır: `scripts/training_producer.py`, `pulse/uc4.py`; Spark koşusu bekliyor (komutlar `jobs/train_uc4.py` başında) |
-| Hariç kalan olayları büyüklük ve istasyona göre raporla (pick ±1 s) | | 🟡 | Kod hazır (`exclusion_report`). Spark'sız ön izleme: 492 olaydan 306 kullanıldı, 186 elendi; resmi sayılar Spark koşusundan |
-| v1 modeli Spark MLlib ile: 2010–2017 eğitim, 2018 doğrulama | | 🟡 | `jobs/train_uc4.py` yazıldı, henüz koşulmadı → `models/eew_magnitude/v1.json`. Model adı kontrattaki `eew_magnitude` oldu (scorer bunu arıyor) |
-| MAE 2018 ve 2019 canlı; M≥4 için hit / miss / false alarm | | ⏳ | DISCARDED adaya alarm = false |
-| Gecikmeler: scoring ve end-to-end, medyan + p95 | | ⏳ | |
-| `--speed 1` pencerelerinde M6.4 ve M7.1 için şehir başına lead time, blind zone şehirleri | | ⏳ | S dalgası 3,5 km/s |
-| Gecikme bütçesi L=1s ve 5s için; büyük depremlerde düşük tahmin var mı | | ⏳ | |
+| Eğitim satırları: `training_windows` olaylarını aynı UC1+UC2 koduyla bounded koş | | ✅ | `seis.training.chunks` (545.650 mesaj) → `uc4-train-uc1` + `uc4-train-uc2` bounded Spark koşuları tamamlandı |
+| Hariç kalan olayları büyüklük ve istasyona göre raporla (pick ±1 s) | | ✅ | Resmi Spark raporu (`v1.json`): 492 olaydan 306 kullanıldı, 186 elendi (`174 pick_mismatch`, `11 no_candidate`, `1 no_window`); en çok `CI.ISA..HHZ` (27), `CI.WOR..HHZ` (25), `CI.CCC..HHZ` (17) |
+| v1 modeli Spark MLlib ile: 2010–2017 eğitim, 2018 doğrulama | | ✅ | `train-uc4-v1` → `models/eew_magnitude/v1.json` + HDFS + 4 ortak ML tablosu; train (n=291) MAE 0,1783 (taban 0,3135), val (n=15) MAE 0,1856 (taban 0,3033) |
+| MAE 2018 ve 2019 canlı; M≥4 için hit / miss / false alarm | | ✅ | 2018 val MAE 0,1856; 2019-07-06 Dev canlı (`dev-uc4-v1-live-001`, n=1021) MAE 0,3880; M≥4: 12 hit / 60 miss / 10 false alarm (DISCARDED adaya alarm = false) |
+| Gecikmeler: scoring ve end-to-end, medyan + p95 | | ✅ | `--speed 1` (`scripts/uc4_eew_live.py`): M6.4 L=5s scoring 9030 / e2e 10813 ms, L=1s 5991 / 8738 ms; M7.1 L=5s 7047 / 10538 ms, L=1s 6061 / 9361 ms (tek büyük olayda med=p95) |
+| `--speed 1` pencerelerinde M6.4 ve M7.1 için şehir başına lead time, blind zone şehirleri | | ✅ | S=3,5 km/s. M6.4 (`eew-m64-l5`/`l1`): BZ = Ridgecrest, Trona, Barstow (LA 22,26→25,16 s, Las Vegas 28,90→31,80 s). M7.1 (`eew-m71-l5-002`/`eew-m71-l1-003`): L=5s BZ = Ridgecrest, Trona, Barstow (-0,55 s); L=1s Barstow BZ dışı (+4,02 s), LA 24,92→29,48 s, Las Vegas 32,30→36,87 s |
+| Gecikme bütçesi L=1s ve 5s için; büyük depremlerde düşük tahmin var mı | | ✅ | L=5s→1s M6.4'te 2,91 s (33,76→30,85 s), M7.1'de 4,57 s (32,23→27,66 s) kazanç. Büyük depremlerde düşük tahmin belirgin: 2019-07-06 M≥4 ort. hata -0,441 (n=22), M6.4→M5,09 (-1,31), M7.1→M5,00 (-2,10) |
 
 ## ML platformu (Kappa puanının parçası)
 | İş | Sahip | Durum | Not |

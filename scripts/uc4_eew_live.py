@@ -1,0 +1,200 @@
+"""UC4 --speed 1 EEW gecikme, lead-time, blind-zone ve L=1s/5s bütçe koşusu."""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+import fastavro
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, ROOT)
+from scorer.scorer import final_catalog, load, stations, uc2
+
+SCENARIOS = [
+    # (run_id, etiket, start, align_at, end, cat_start, cat_end, lateness_ms, score_start, score_end)
+    ("eew-m64-l5", "M6.4 L=5s", "2019-07-04T17:32:00Z", "2019-07-04T17:33:40Z", "2019-07-04T17:34:24Z",
+     "2019-07-04T17:30:00Z", "2019-07-04T17:40:00Z", 5000, "2019-07-04T17:33:00Z", "2019-07-04T17:35:00Z"),
+    ("eew-m64-l1", "M6.4 L=1s", "2019-07-04T17:32:00Z", "2019-07-04T17:33:40Z", "2019-07-04T17:34:24Z",
+     "2019-07-04T17:30:00Z", "2019-07-04T17:40:00Z", 1000, "2019-07-04T17:33:00Z", "2019-07-04T17:35:00Z"),
+    ("eew-m71-l5-002", "M7.1 L=5s", "2019-07-06T03:15:00Z", "2019-07-06T03:19:44Z", "2019-07-06T03:20:28Z",
+     "2019-07-06T03:15:00Z", "2019-07-06T03:25:00Z", 5000, "2019-07-06T03:19:00Z", "2019-07-06T03:21:00Z"),
+    ("eew-m71-l1-003", "M7.1 L=1s", "2019-07-06T03:15:00Z", "2019-07-06T03:19:44Z", "2019-07-06T03:20:28Z",
+     "2019-07-06T03:15:00Z", "2019-07-06T03:25:00Z", 1000, "2019-07-06T03:19:00Z", "2019-07-06T03:21:00Z"),
+]
+
+
+def iso_ms(s: str) -> int:
+    return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() * 1000)
+
+
+def run_cmd(cmd, **kw):
+    return subprocess.run(cmd, cwd=ROOT, check=True, **kw)
+
+
+def detect_idle_limit() -> int:
+    txt = open(os.path.join(ROOT, "jobs", "common.py")).read()
+    m = re.search(r"def await_query.*?sleep\((\d+(?:\.\d+)?)\)", txt, re.S)
+    poll = float(m.group(1)) if m else 2.0
+    return max(5, math.ceil(28.0 / poll))
+
+
+def kafka_topic(action: str, topic: str, parts: int = 12):
+    base = ["docker", "compose", "exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh",
+            "--bootstrap-server", "localhost:9092"]
+    if action == "create":
+        subprocess.run(base + ["--create", "--if-not-exists", "--topic", topic,
+                               "--partitions", str(parts), "--replication-factor", "1"],
+                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif action == "delete":
+        subprocess.run(base + ["--delete", "--topic", topic],
+                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def run_scenario(sc, stop_idle: int):
+    run_id, label, start, align_at, end, cat_start, cat_end, lat_ms, _, _ = sc
+    wf_topic = f"seis.eew.wf.{run_id}"
+    tr_topic = f"seis.eew.trig.{run_id}"
+    kafka_topic("delete", wf_topic)
+    kafka_topic("delete", tr_topic)
+    time.sleep(1)
+    kafka_topic("create", wf_topic, 12)
+    kafka_topic("create", tr_topic, 1)
+
+    wall_zero = int(time.time() * 1000) + 25_000
+    offset_ms = wall_zero - iso_ms(align_at)
+    print(f"\n=== [{label}] run_id={run_id} | L={lat_ms}ms | offset={offset_ms} | stop_idle={stop_idle} ===", flush=True)
+
+    prod_code = (
+        "import sys; sys.path.insert(0, 'producers'); "
+        "import waveform_producer as wp; "
+        "wp.TOPIC = sys.argv[1]; "
+        "sys.argv = ['waveform_producer.py'] + sys.argv[2:]; "
+        "wp.main()"
+    )
+    prod = subprocess.Popen(
+        [sys.executable, "-c", prod_code, wf_topic,
+         "--stations", "dev", "--start", start, "--align-at", align_at, "--end", end,
+         "--speed", "1", "--wall-zero", str(wall_zero)],
+        cwd=ROOT,
+    )
+    time.sleep(2.0)
+
+    env_uc1 = {**os.environ, "DRIVER_MEM": "1g", "PAR": "2"}
+    env_uc2 = {**os.environ, "DRIVER_MEM": "1g", "PAR": "1"}
+    uc1 = subprocess.Popen(
+        ["bash", "scripts/submit.sh", "jobs/uc1_job.py",
+         "--mode", "live", "--run-id", run_id,
+         "--topic", wf_topic, "--triggers-topic", tr_topic,
+         "--lateness-ms", str(lat_ms), "--watermark-delay-s", "3",
+         "--interval", "1 seconds", "--stop-when-idle", str(stop_idle),
+         "--replay-speed", "1", "--replay-offset-ms", str(offset_ms)],
+        cwd=ROOT, env=env_uc1, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+    uc2_p = subprocess.Popen(
+        ["bash", "scripts/submit.sh", "jobs/uc2_job.py",
+         "--mode", "live", "--run-id", run_id,
+         "--triggers-topic", tr_topic, "--candidates-topic", "none",
+         "--model", "eew_magnitude:v1",
+         "--catalog-start", cat_start, "--end", cat_end, "--max-offsets", "500000",
+         "--interval", "1 seconds", "--stop-when-idle", str(stop_idle + 6),
+         "--replay-speed", "1", "--replay-offset-ms", str(offset_ms)],
+        cwd=ROOT, env=env_uc2, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+
+    assert prod.wait() == 0, f"producer hata ({run_id})"
+    print(f"  producer tamam ({run_id}), Spark kapanışı bekleniyor...", flush=True)
+    _, err1 = uc1.communicate()
+    _, err2 = uc2_p.communicate()
+    if uc1.returncode != 0:
+        print(err1[-1500:], file=sys.stderr)
+        raise SystemExit(f"uc1 hata ({run_id})")
+    if uc2_p.returncode != 0:
+        print(err2[-1500:], file=sys.stderr)
+        raise SystemExit(f"uc2 hata ({run_id})")
+
+    kafka_topic("delete", wf_topic)
+    kafka_topic("delete", tr_topic)
+    print(f"  tamamlandı: {run_id}", flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", default="", help="yalnızca bu alt dizeyi içeren run_id'leri çalıştır (ör. m71)")
+    a = ap.parse_args()
+
+    stop_idle = detect_idle_limit()
+    to_run = [sc for sc in SCENARIOS if not a.only or a.only in sc[0]]
+    for sc in to_run:
+        run_scenario(sc, stop_idle)
+
+    print("\n=== HDFS -> export & Hive repair ===", flush=True)
+    run_cmd(["bash", "scripts/hive.sh", "repair"])
+    run_cmd(["docker", "compose", "exec", "-T", "namenode", "bash", "-c",
+             "rm -rf /tmp/exp && hdfs dfs -get /seismic /tmp/exp"])
+    run_cmd(["bash", "-c", "rm -rf export && docker compose cp namenode:/tmp/exp/. export"])
+
+    cat = final_catalog("data")
+    sta = stations("data")
+    print("\n=== 4 SENARYO ÖZETİ: GECİKME BÜTÇESİ, LEAD TIME & BLIND ZONE ===")
+    for sc in SCENARIOS:
+        run_id, label, *_, s0, s1 = sc
+        out = subprocess.check_output(
+            [sys.executable, "scorer/scorer.py", "--export", "export", "--assets", "data",
+             "--run-id", run_id, "--uc", "4", "--start", s0, "--end", s1],
+            cwd=ROOT, text=True,
+        )
+        res = json.loads(out)
+        v1 = res.get("uc4", {}).get("v1", {})
+        runs = load("export", "experiment_runs", run_id)
+        offset = runs[0].get("replay_offset_ms") if runs else None
+        _, _, matches = uc2("export", "data", run_id, iso_ms(s0), iso_ms(s1), cat, sta)
+
+        big_info = {}
+        for f in glob.glob("export/**/predictions_avro/**/*.avro", recursive=True):
+            if "model_name=eew_magnitude" not in f:
+                continue
+            with open(f, "rb") as fh:
+                for r in fastavro.reader(fh):
+                    if r.get("run_id") == run_id:
+                        eid = matches.get(r["entity_id"])
+                        if eid and cat[eid]["magnitude"] >= 6.0:
+                            ev = cat[eid]
+                            t_origin = ev["origin_ms"]
+                            t_first = r["event_ms"]
+                            t_arr = r["third_chunk_arrival_wall_ms"] - offset if offset else None
+                            t_rdy = r["ready_wall_ms"] - offset if offset else None
+                            t_emit = r["emitted_wall_ms"] - offset if offset else None
+                            big_info[eid] = {
+                                "actual": ev["magnitude"],
+                                "predicted": round(r["prediction"], 2),
+                                "error": round(r["prediction"] - ev["magnitude"], 2),
+                                "alerted": r["alerted"],
+                                "first_trig_after_origin_s": round((t_first - t_origin) / 1000, 2),
+                                "third_chunk_arr_after_origin_s": round((t_arr - t_origin) / 1000, 2) if t_arr else None,
+                                "ready_after_origin_s": round((t_rdy - t_origin) / 1000, 2) if t_rdy else None,
+                                "alert_after_origin_s": round((t_emit - t_origin) / 1000, 2) if t_emit else None,
+                            }
+
+        if not a.only or a.only in run_id:
+            print(f"\n--- {label} ({run_id}) ---")
+            print(json.dumps(res, indent=1))
+
+        sc_lat = v1.get("scoring_latency_ms", {})
+        e2e_lat = v1.get("end_to_end_latency_ms", {})
+        print(f"\n[{label} | {run_id}] scoring={sc_lat.get('median')} ms | e2e={e2e_lat.get('median')} ms | budget={json.dumps(big_info)}")
+        for ev_k, cities in v1.get("lead_time_s", {}).items():
+            bz = [c for c, t in cities.items() if t <= 0]
+            print(f"  {ev_k}: {cities}")
+            print(f"  Blind zone (lead<=0s): {bz}")
+
+
+if __name__ == "__main__":
+    main()
