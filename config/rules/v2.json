@@ -1,0 +1,29 @@
+{
+  "rule_version": "v2",
+  "uc1": {
+    "trigger_on": 3.5,
+    "trigger_off": 1.5,
+    "gap_reset_ms": 1000,
+    "lateness_ms": 5000,
+    "dedup_memory_ms": 600000
+  },
+  "uc2": {
+    "assoc_window_ms": 15000,
+    "assoc_radius_km": 150.0,
+    "preliminary_at": 3,
+    "confirmed_at": 4,
+    "match_window_ms": 30000,
+    "match_radius_km": 150.0,
+    "rematch_window_ms": 60000,
+    "unmatched_after_ms": 86400000
+  },
+  "uc3": {
+    "min_mag": 1.5,
+    "target_mag": 3.0,
+    "max_hours_since_m3": 8760.0,
+    "horizon_days": 7,
+    "label_cutoff_days": 14,
+    "warmup_end": "2019-07-04T00:00:00Z",
+    "rate_floor_weekly": 0.001
+  }
+}
