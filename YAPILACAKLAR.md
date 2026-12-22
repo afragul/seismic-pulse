@@ -58,8 +58,8 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | İş | Sahip | Durum | Not |
 |---|---|---|---|
 | JSON model formatı + tek skorlama fonksiyonu (`pulse/ml.py`) | | ✅ | |
-| Ortak tablolar `model_name` kolonlu: training set, registry, predictions, labels, evaluation | | ⏳ | |
-| Gecikmeli etiket join'i: etiket gelince ve değişince yeniden değerlendir | | ⏳ | |
+| Ortak tablolar `model_name` kolonlu: training set, registry, predictions, labels, evaluation | | ✅ | 5 ortak Parquet tablosunda (`ml_training_sets_pq`, `model_registry_pq`, `predictions_pq`, `ml_labels_pq`, `ml_evaluation_pq`) `forecast_m3_7d` ve `eew_magnitude` birlikte dolu ve Hive'da doğrulandı |
+| Gecikmeli etiket join'i: etiket gelince ve değişince yeniden değerlendir | | ✅ | `jobs/eval_ml.py` (`--as-of`) + `tests/test_eval_ml.py`: UC3 `2019-07-25→2020-02-01` (4.060→109.200 olgun, +105.140 yeni, Brier 0,0146→0,0168); UC4 `2019-07-06T12→2019-07-20` (331→651 olgun, +320 yeni, 263 revize, MAE 0,4096→0,3880) |
 | Eğitim ve canlıda aynı özellik fonksiyonları, point-in-time training set | | ✅ | UC3 + UC4 aynı `pulse/` fonksiyonları |
 
 ## Deneyler (Kappa 15 · Robustness 20)

@@ -30,12 +30,6 @@
   {
    "name": "emitted_wall_ms",
    "type": "long"
-  },
-  {
-    "name": "rule_version",
-    "type": "string",
-    "default": "v1",
-    "doc": "Tetiklemede kullanilan kural surumu (v1/v2). Eski kayitlar icin varsayilan v1 atanir."
   }
  ]
 }

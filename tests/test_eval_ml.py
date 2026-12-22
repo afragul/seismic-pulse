@@ -1,4 +1,4 @@
-"""jobs/eval_ml.py için unit testler: gecikmeli etiket join'i ve metrik hesapları."""
+"""jobs/eval_ml.py için unit testler: gecikmeli etiket üretimi, revizyon ve metrik hesapları."""
 from __future__ import annotations
 
 import os
@@ -10,7 +10,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 pyspark = pytest.importorskip("pyspark")
 from pyspark.sql import SparkSession  # noqa: E402
 
-from jobs.eval_ml import compute_metrics, latest_labels  # noqa: E402
+from jobs.eval_ml import (build_eew_labels, build_forecast_labels,  # noqa: E402
+                          catalog_as_of, compute_metrics, latest_labels)
+from pulse.uc3 import cell_id, iso_ms  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -30,7 +32,7 @@ def test_latest_labels_picks_newest_revision(spark):
     rows = [
         ("forecast_m3_7d", "cell_1", 1000, "PENDING_LABEL", None, 10),
         ("forecast_m3_7d", "cell_1", 1000, "LABELED", 0.0, 20),
-        ("forecast_m3_7d", "cell_1", 1000, "LABELED", 1.0, 30),  # en güncel
+        ("forecast_m3_7d", "cell_1", 1000, "LABELED", 1.0, 30),
         ("forecast_m3_7d", "cell_2", 1000, "LABELED", 0.0, 15),
     ]
     df = spark.createDataFrame(
@@ -47,11 +49,10 @@ def test_latest_labels_picks_newest_revision(spark):
 
 def test_compute_metrics_forecast_brier_and_pending(spark):
     rows = [
-        # prediction, baseline, label_status, label
-        (0.8, 0.5, "LABELED", 1.0),       # (0.8-1)^2 = 0.04 | base: 0.25
-        (0.2, 0.5, "LABELED", 0.0),       # (0.2-0)^2 = 0.04 | base: 0.25
+        (0.8, 0.5, "LABELED", 1.0),
+        (0.2, 0.5, "LABELED", 0.0),
         (0.6, 0.5, "PENDING_LABEL", None),
-        (0.3, 0.5, None, None),           # etiket henüz gelmemiş
+        (0.3, 0.5, None, None),
     ]
     df = spark.createDataFrame(
         rows, ["prediction", "baseline", "label_status", "label"]
@@ -69,8 +70,8 @@ def test_compute_metrics_forecast_brier_and_pending(spark):
 
 def test_compute_metrics_regression_mae(spark):
     rows = [
-        (4.2, 0.0, "LABELED", 4.0),       # |0.2|
-        (5.1, 0.0, "LABELED", 5.5),       # |0.4|
+        (4.2, 0.0, "LABELED", 4.0),
+        (5.1, 0.0, "LABELED", 5.5),
         (3.8, 0.0, "PENDING_LABEL", None),
     ]
     df = spark.createDataFrame(
@@ -83,3 +84,58 @@ def test_compute_metrics_regression_mae(spark):
     assert m["mae"] == pytest.approx(0.3, abs=1e-6)
     assert m["brier"] is None
     assert m["brier_skill"] is None
+
+
+def test_build_forecast_labels_pending_mature_and_revision(tmp_path):
+    csv_path = tmp_path / "cat.csv"
+    csv_path.write_text(
+        "available_at,event_id,version,origin_time,lat,lon,depth_km,magnitude,mag_type,is_slot_tick\n"
+        "2019-07-05T00:05:00Z,ev1,1,2019-07-05T00:00:00Z,35.7,-117.6,5.0,2.9,ml,false\n"
+        "2019-07-20T00:00:00Z,ev1,2,2019-07-05T00:00:00Z,35.7,-117.6,5.0,3.1,ml,false\n"
+    )
+    c = cell_id(35.7, -117.6)
+    slot_ms = iso_ms("2019-07-04T00:00:00Z")
+
+    # T0: 14 gün dolmadan PENDING_LABEL
+    cat_t0 = catalog_as_of(str(csv_path), iso_ms("2019-07-10T00:00:00Z"))
+    r0 = build_forecast_labels([(c, slot_ms)], cat_t0, iso_ms("2019-07-10T00:00:00Z"))[0]
+    assert r0[3] == "PENDING_LABEL" and r0[4] is None
+
+    # T1: 14 gün doldu ama ev1 hâlâ M2.9 -> LABELED 0.0
+    cat_t1 = catalog_as_of(str(csv_path), iso_ms("2019-07-19T00:00:00Z"))
+    r1 = build_forecast_labels([(c, slot_ms)], cat_t1, iso_ms("2019-07-19T00:00:00Z"))[0]
+    assert r1[3] == "LABELED" and r1[4] == 0.0
+
+    # T2: revizyonla ev1 M3.1 oldu -> LABELED 1.0
+    cat_t2 = catalog_as_of(str(csv_path), iso_ms("2019-07-21T00:00:00Z"))
+    r2 = build_forecast_labels([(c, slot_ms)], cat_t2, iso_ms("2019-07-21T00:00:00Z"))[0]
+    assert r2[3] == "LABELED" and r2[4] == 1.0
+
+
+def test_build_eew_labels_delayed_and_revision(tmp_path):
+    csv_path = tmp_path / "cat.csv"
+    csv_path.write_text(
+        "available_at,event_id,version,origin_time,lat,lon,depth_km,magnitude,mag_type,is_slot_tick\n"
+        "2019-07-06T04:00:00Z,ev1,1,2019-07-06T03:20:00Z,35.7,-117.6,5.0,6.9,mw,false\n"
+        "2019-07-06T18:00:00Z,ev1,2,2019-07-06T03:20:00Z,35.7,-117.6,5.0,7.1,mw,false\n"
+    )
+    cand_map = {"c1": "ev1"}
+    pred_keys = [("c1", iso_ms("2019-07-06T03:20:01Z")), ("c2", iso_ms("2019-07-06T03:25:00Z"))]
+
+    # T0: katalog henüz gelmemiş
+    cat_t0 = catalog_as_of(str(csv_path), iso_ms("2019-07-06T03:30:00Z"))
+    r0 = {x[0]: (x[3], x[4]) for x in build_eew_labels(pred_keys, cand_map, cat_t0, iso_ms("2019-07-06T03:30:00Z"))}
+    assert r0["c1"] == ("PENDING_LABEL", None)
+    assert r0["c2"] == ("PENDING_LABEL", None)
+
+    # T1: v1 geldi (6.9)
+    cat_t1 = catalog_as_of(str(csv_path), iso_ms("2019-07-06T12:00:00Z"))
+    r1 = {x[0]: (x[3], x[4]) for x in build_eew_labels(pred_keys, cand_map, cat_t1, iso_ms("2019-07-06T12:00:00Z"))}
+    assert r1["c1"] == ("LABELED", 6.9)
+    assert r1["c2"] == ("PENDING_LABEL", None)
+
+    # T2: revizyon geldi (7.1) ve c2 cutoff sonrası UNMATCHED
+    cat_t2 = catalog_as_of(str(csv_path), iso_ms("2019-07-20T00:00:00Z"))
+    r2 = {x[0]: (x[3], x[4]) for x in build_eew_labels(pred_keys, cand_map, cat_t2, iso_ms("2019-07-20T00:00:00Z"))}
+    assert r2["c1"] == ("LABELED", 7.1)
+    assert r2["c2"] == ("UNMATCHED", None)
