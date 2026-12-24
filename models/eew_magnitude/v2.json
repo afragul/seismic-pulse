@@ -1,0 +1,193 @@
+{
+  "model_name": "eew_magnitude",
+  "model_version": "v2",
+  "type": "linear",
+  "feature_version": "uc4-f1",
+  "features": [
+    "mean_log10_pd",
+    "mean_tauc",
+    "mean_log_dist"
+  ],
+  "coefficients": {
+    "intercept": 5.263194718439177,
+    "mean_log10_pd": 0.6310795863693458,
+    "mean_tauc": 0.12092529202818036,
+    "mean_log_dist": 0.9326325319910379
+  },
+  "alert_threshold": 4.0,
+  "baseline": 2.928797250859107,
+  "train_window": [
+    "2010-01-01T00:00:00Z",
+    "2018-01-01T00:00:00Z"
+  ],
+  "val_window": [
+    "2018-01-01T00:00:00Z",
+    "2019-01-01T00:00:00Z"
+  ],
+  "reg_param": 0.1,
+  "run_id": "train-uc4-v2",
+  "source_runs": [
+    "uc4-train-uc1",
+    "uc4-train-uc2"
+  ],
+  "metrics": {
+    "train": {
+      "n": 291,
+      "mae": 0.17827030229532256,
+      "mae_baseline": 0.3134783481536594,
+      "hits": 4,
+      "misses": 5,
+      "false_alarms": 0,
+      "mean_error_big": -0.3637639027653171
+    },
+    "val": {
+      "n": 15,
+      "mae": 0.18562701846675086,
+      "mae_baseline": 0.30325315005727377,
+      "hits": 0,
+      "misses": 0,
+      "false_alarms": 0,
+      "mean_error_big": null
+    }
+  },
+  "training_rows": {
+    "events": 492,
+    "used": 306,
+    "excluded": 186,
+    "by_magnitude": {
+      "M2.5-3": {
+        "used": 210,
+        "excluded": 112,
+        "no_window": 1,
+        "no_candidate": 9,
+        "pick_mismatch": 102,
+        "no_features": 0
+      },
+      "M3-3.5": {
+        "used": 66,
+        "excluded": 51,
+        "no_window": 0,
+        "no_candidate": 1,
+        "pick_mismatch": 50,
+        "no_features": 0
+      },
+      "M3.5-4": {
+        "used": 21,
+        "excluded": 19,
+        "no_window": 0,
+        "no_candidate": 1,
+        "pick_mismatch": 18,
+        "no_features": 0
+      },
+      "M4+": {
+        "used": 9,
+        "excluded": 4,
+        "no_window": 0,
+        "no_candidate": 0,
+        "pick_mismatch": 4,
+        "no_features": 0
+      }
+    },
+    "by_station": {
+      "CI.ARV..HHZ": {
+        "pick_mismatch": 3
+      },
+      "CI.CCA..HHZ": {
+        "pick_mismatch": 3
+      },
+      "CI.CCC..HHZ": {
+        "pick_mismatch": 17
+      },
+      "CI.CGO..HHZ": {
+        "pick_mismatch": 1
+      },
+      "CI.CLC..HHZ": {
+        "pick_mismatch": 11
+      },
+      "CI.CWC..HHZ": {
+        "pick_mismatch": 1
+      },
+      "CI.DAW..HHZ": {
+        "pick_mismatch": 1
+      },
+      "CI.DTP..HHZ": {
+        "pick_mismatch": 1
+      },
+      "CI.EDW2..HHZ": {
+        "pick_mismatch": 6
+      },
+      "CI.FOX2..HHZ": {
+        "pick_mismatch": 6
+      },
+      "CI.GSC..HHZ": {
+        "pick_mismatch": 4
+      },
+      "CI.HAR..HHZ": {
+        "pick_mismatch": 1
+      },
+      "CI.ISA..HHZ": {
+        "pick_mismatch": 27
+      },
+      "CI.JRC2..HHZ": {
+        "pick_mismatch": 16
+      },
+      "CI.LDR..HHZ": {
+        "pick_mismatch": 2
+      },
+      "CI.LMR2..HHZ": {
+        "pick_mismatch": 9
+      },
+      "CI.LRL..HHZ": {
+        "pick_mismatch": 3
+      },
+      "CI.MPM..HHZ": {
+        "pick_mismatch": 5
+      },
+      "CI.RRX..HHZ": {
+        "pick_mismatch": 2
+      },
+      "CI.SBB2..HHZ": {
+        "pick_mismatch": 3
+      },
+      "CI.SHO..HHZ": {
+        "pick_mismatch": 2
+      },
+      "CI.SLA..HHZ": {
+        "pick_mismatch": 2
+      },
+      "CI.SPG2..HHZ": {
+        "pick_mismatch": 12
+      },
+      "CI.SRT..HHZ": {
+        "pick_mismatch": 3
+      },
+      "CI.TEH..HHZ": {
+        "pick_mismatch": 16
+      },
+      "CI.TOW2..HHZ": {
+        "pick_mismatch": 4
+      },
+      "CI.WAS2..HHZ": {
+        "pick_mismatch": 4
+      },
+      "CI.WBM..HHZ": {
+        "pick_mismatch": 4
+      },
+      "CI.WBS..HHZ": {
+        "pick_mismatch": 7
+      },
+      "CI.WCS2..HHZ": {
+        "pick_mismatch": 3
+      },
+      "CI.WHF..HHZ": {
+        "pick_mismatch": 6
+      },
+      "CI.WOR..HHZ": {
+        "pick_mismatch": 25
+      },
+      "CI.WRC2..HHZ": {
+        "pick_mismatch": 1
+      }
+    }
+  }
+}

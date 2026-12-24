@@ -9,7 +9,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 ## Engeller
 | İş | Durum | Not |
 |---|---|---|
-| Tam veri için disk | ⛔ | 40 istasyon × 14 gün ≈ 11 GB miniSEED + Kafka 6–10 GB + HDFS. Ya diski geniş bir ekip üyesi koşar ya da yer açılır |
+| Tam veri için disk | ✅ | 40 istasyon × 14 gün canlı + bounded koşuları tamamlandı (`full-*-live-001`, `full-*-bnd-001`) |
 
 ## UC1 — İstasyon tetikleri (15)
 | İş | Sahip | Durum | Not |
@@ -17,7 +17,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Sıralama tamponu, duplicate, geç chunk, gap reset, health (`pulse/uc1.py`) | | ✅ | 5 fixture × L=1s/5s geçiyor |
 | Spark job, live + bounded (`jobs/uc1_job.py`) | | ✅ | `dev-live-001` = `dev-bnd-001` |
 | Dev günü scorer: precision / recall / latency | | ✅ | P 0,40 · R 0,38 · medyan 100 ms (`dev-live-001`) |
-| Tam veri (14 gün) scorer sonuçları | | ⛔ | disk |
+| Tam veri (14 gün) scorer sonuçları | | ✅ | P %24,39 · R %47,36 · medyan 120 ms (`full-live-001`) |
 | İsteğe bağlı: v1'i iyileştirme denemesi, ikisini de raporla | | ⏳ | M7.1 günü yoğunluk nedeniyle recall düşük |
 
 ## UC2 — Adaylar ve katalog eşleştirme (15)
@@ -26,7 +26,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Association + yaşam döngüsü + greedy eşleştirme (`pulse/uc2.py`) | | ✅ | testlerde resmi eşleştirmeyle aynı |
 | Spark job (`jobs/uc2_job.py`) | | ✅ | Dev: eşleşme %90,2, uyum %99,4 (`dev-uc2-live-003` = `dev-uc2-bnd-003`) |
 | Kabul örnekleri: bir REVISED, bir UNMATCHED → MATCHED, yoğun bir saat replay sonrası birebir aynı | | ✅ | 645 REVISED, 6 UNMATCHED→MATCHED, M7.1 saati 29/29 1-1 ve 0 fark (`scripts/uc2_accept.py` + Hive) |
-| Tam veri metrikleri (eşleşme oranı, günlük yanlış aday, DISCARDED payı, time-to-match) | | ⛔ | disk |
+| Tam veri metrikleri (eşleşme oranı, günlük yanlış aday, DISCARDED payı, time-to-match) | | ✅ | Discarded %21,60 · M≥2,5 R %80,58 · uyum %99,17 (`full-uc2-live-001`) |
 
 ## UC3 — Bölge profilleri ve 7 günlük tahmin (15) — diske ihtiyaç yok, sadece katalog
 | İş | Sahip | Durum | Not |
@@ -65,11 +65,11 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 ## Deneyler (Kappa 15 · Robustness 20)
 | # | İş | Sahip | Durum | Not |
 |---|---|---|---|---|
-| 1 | Reconciliation: 14 gün live vs bounded, her farkı sınıflandır | | 🟡 | Dev günü birebir aynı; tam veri ⛔ |
-| 2 | Late-data: bir gün `--jitter 0/5` × L=1s/5s, tetik / aday / geç chunk sayıları | | ⏳ | Dev tier'da yapılabilir |
-| 3 | v2: tetik eşiği 4,0 → 3,5 (`config/rules/v2.json`), bir modelin v2'si + yeni varsayılanlı alan; Hive'da karşılaştırma, switch / rollback, Avro şema çözümleme | | ⏳ | topic `seis.triggers.v2` hazır |
-| 4 | Fault tolerance: M7.1 saatinde job'u öldür, yeniden başlat; kayıp / tekrar yok, recovery süresi | | ⏳ | |
-| 5 | Performans: 14 gün `--speed max`, paralellik 1/2/4; `--speed 1` gecikmeleri; Avro vs Parquet boyut ve sorgu süresi | | ⏳ | |
+| 1 | Reconciliation: 14 gün live vs bounded, her farkı sınıflandır | | ✅ | `triggers`, `candidates`, `predictions` 0/0 fark; `station_health` kopya sebebi sınıflandırıldı |
+| 2 | Late-data: bir gün `--jitter 0/5` × L=1s/5s, tetik / aday / geç chunk sayıları | | ✅ | `exp2-j{0,5}-l{1,5}-uc{1,2}` doğrulandı; `j5-l1` altında 57.226 geç chunk |
+| 3 | v2: tetik eşiği 4,0 → 3,5 (`config/rules/v2.json`), bir modelin v2'si + yeni varsayılanlı alan; Hive'da karşılaştırma, switch / rollback, Avro şema çözümleme | | ✅ | `eew_magnitude:v2` (`exp3-v2-m2-uc2`), rollback (`exp3-rollback-v1-uc2`), Hive & `fastavro` `alert_tier='STANDARD'` OK |
+| 4 | Fault tolerance: M7.1 saatinde job'u öldür, yeniden başlat; kayıp / tekrar yok, recovery süresi | | ✅ | `exp4-ft-crash` `SIGKILL` + checkpoint recovery: 0 kayıp / 0 kopya (13.574 trigger, 14.400 health) |
+| 5 | Performans: 14 gün `--speed max`, paralellik 1/2/4; `--speed 1` gecikmeleri; Avro vs Parquet boyut ve sorgu süresi | | ✅ | PAR 1→4 2,66× batch hızlanma; 14 gün Avro 74,85 MB vs Parquet 124,36 MB; Hive süreleri ölçüldü |
 | 6 | Provenance: her koşu `experiment_runs` satırı | | ✅ | `jobs/provenance.py` |
 
 ## Teslim (Rapor ve demo 10)
