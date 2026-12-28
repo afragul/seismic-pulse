@@ -4,9 +4,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
-import math
 import os
-import re
 import subprocess
 import sys
 import time
@@ -18,15 +16,20 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
 from scorer.scorer import final_catalog, load, stations, uc2
 
+STOP_IDLE = 3  # jobs/common.py await_query 10 s'de bir yoklar: 30 s veri gelmezse job durur
+EXPORT = "export/eew"  # yalnız bu klasör yenilenir; export/ altındaki diğer sonuçlara dokunulmaz
+
+# align_at (gerçek hızın başladığı an) depremden ~150 s öncedir: Spark açılıp ilk yavaş batch'lerini deprem
+# gelmeden bitirsin. Daha kısa tutulursa gecikme değil Spark'ın açılış süresi ölçülür (eew2-* koşularındaki hata).
 SCENARIOS = [
     # (run_id, etiket, start, align_at, end, cat_start, cat_end, lateness_ms, score_start, score_end)
-    ("eew-m64-l5", "M6.4 L=5s", "2019-07-04T17:32:00Z", "2019-07-04T17:33:40Z", "2019-07-04T17:34:24Z",
+    ("eew4-m64-l5", "M6.4 L=5s", "2019-07-04T17:30:00Z", "2019-07-04T17:31:20Z", "2019-07-04T17:34:50Z",
      "2019-07-04T17:30:00Z", "2019-07-04T17:40:00Z", 5000, "2019-07-04T17:33:00Z", "2019-07-04T17:35:00Z"),
-    ("eew-m64-l1", "M6.4 L=1s", "2019-07-04T17:32:00Z", "2019-07-04T17:33:40Z", "2019-07-04T17:34:24Z",
+    ("eew4-m64-l1", "M6.4 L=1s", "2019-07-04T17:30:00Z", "2019-07-04T17:31:20Z", "2019-07-04T17:34:50Z",
      "2019-07-04T17:30:00Z", "2019-07-04T17:40:00Z", 1000, "2019-07-04T17:33:00Z", "2019-07-04T17:35:00Z"),
-    ("eew-m71-l5-002", "M7.1 L=5s", "2019-07-06T03:15:00Z", "2019-07-06T03:19:44Z", "2019-07-06T03:20:28Z",
+    ("eew4-m71-l5", "M7.1 L=5s", "2019-07-06T03:15:00Z", "2019-07-06T03:17:24Z", "2019-07-06T03:20:54Z",
      "2019-07-06T03:15:00Z", "2019-07-06T03:25:00Z", 5000, "2019-07-06T03:19:00Z", "2019-07-06T03:21:00Z"),
-    ("eew-m71-l1-003", "M7.1 L=1s", "2019-07-06T03:15:00Z", "2019-07-06T03:19:44Z", "2019-07-06T03:20:28Z",
+    ("eew4-m71-l1", "M7.1 L=1s", "2019-07-06T03:15:00Z", "2019-07-06T03:17:24Z", "2019-07-06T03:20:54Z",
      "2019-07-06T03:15:00Z", "2019-07-06T03:25:00Z", 1000, "2019-07-06T03:19:00Z", "2019-07-06T03:21:00Z"),
 ]
 
@@ -37,13 +40,6 @@ def iso_ms(s: str) -> int:
 
 def run_cmd(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, check=True, **kw)
-
-
-def detect_idle_limit() -> int:
-    txt = open(os.path.join(ROOT, "jobs", "common.py")).read()
-    m = re.search(r"def await_query.*?sleep\((\d+(?:\.\d+)?)\)", txt, re.S)
-    poll = float(m.group(1)) if m else 2.0
-    return max(5, math.ceil(28.0 / poll))
 
 
 def kafka_topic(action: str, topic: str, parts: int = 12):
@@ -104,7 +100,7 @@ def run_scenario(sc, stop_idle: int):
          "--triggers-topic", tr_topic, "--candidates-topic", "none",
          "--model", "eew_magnitude:v1",
          "--catalog-start", cat_start, "--end", cat_end, "--max-offsets", "500000",
-         "--interval", "1 seconds", "--stop-when-idle", str(stop_idle + 6),
+         "--interval", "1 seconds", "--stop-when-idle", str(stop_idle + 1),
          "--replay-speed", "1", "--replay-offset-ms", str(offset_ms)],
         cwd=ROOT, env=env_uc2, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
     )
@@ -130,35 +126,34 @@ def main():
     ap.add_argument("--only", default="", help="yalnızca bu alt dizeyi içeren run_id'leri çalıştır (ör. m71)")
     a = ap.parse_args()
 
-    stop_idle = detect_idle_limit()
+    stop_idle = STOP_IDLE
     to_run = [sc for sc in SCENARIOS if not a.only or a.only in sc[0]]
     for sc in to_run:
         run_scenario(sc, stop_idle)
 
-    print("\n=== HDFS -> export & Hive repair ===", flush=True)
-    run_cmd(["bash", "scripts/hive.sh", "repair"])
+    print("\n=== HDFS -> export ===", flush=True)
     run_cmd(["docker", "compose", "exec", "-T", "namenode", "bash", "-c",
              "rm -rf /tmp/exp && hdfs dfs -get /seismic /tmp/exp"])
-    run_cmd(["bash", "-c", "rm -rf export && docker compose cp namenode:/tmp/exp/. export"])
+    run_cmd(["bash", "-c", f"rm -rf {EXPORT} && mkdir -p {EXPORT} && docker compose cp namenode:/tmp/exp/. {EXPORT}"])
 
     cat = final_catalog("data")
     sta = stations("data")
     print("\n=== 4 SENARYO ÖZETİ: GECİKME BÜTÇESİ, LEAD TIME & BLIND ZONE ===")
-    for sc in SCENARIOS:
+    for sc in to_run:
         run_id, label, *_, s0, s1 = sc
         out = subprocess.check_output(
-            [sys.executable, "scorer/scorer.py", "--export", "export", "--assets", "data",
+            [sys.executable, "scorer/scorer.py", "--export", EXPORT, "--assets", "data",
              "--run-id", run_id, "--uc", "4", "--start", s0, "--end", s1],
             cwd=ROOT, text=True,
         )
         res = json.loads(out)
         v1 = res.get("uc4", {}).get("v1", {})
-        runs = load("export", "experiment_runs", run_id)
+        runs = load(EXPORT, "experiment_runs", run_id)
         offset = runs[0].get("replay_offset_ms") if runs else None
-        _, _, matches = uc2("export", "data", run_id, iso_ms(s0), iso_ms(s1), cat, sta)
+        _, _, matches = uc2(EXPORT, "data", run_id, iso_ms(s0), iso_ms(s1), cat, sta)
 
         big_info = {}
-        for f in glob.glob("export/**/predictions_avro/**/*.avro", recursive=True):
+        for f in glob.glob(f"{EXPORT}/**/predictions_avro/**/*.avro", recursive=True):
             if "model_name=eew_magnitude" not in f:
                 continue
             with open(f, "rb") as fh:
@@ -194,6 +189,8 @@ def main():
             bz = [c for c, t in cities.items() if t <= 0]
             print(f"  {ev_k}: {cities}")
             print(f"  Blind zone (lead<=0s): {bz}")
+
+    run_cmd(["bash", "scripts/hive.sh", "repair"])  # yavaş (tablo başına bir beeline): sonuçlardan sonra
 
 
 if __name__ == "__main__":

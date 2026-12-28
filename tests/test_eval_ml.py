@@ -11,7 +11,7 @@ pyspark = pytest.importorskip("pyspark")
 from pyspark.sql import SparkSession  # noqa: E402
 
 from jobs.eval_ml import (build_eew_labels, build_forecast_labels,  # noqa: E402
-                          catalog_as_of, compute_metrics, latest_labels)
+                          catalog_as_of, compute_metrics, final_matches, latest_labels)
 from pulse.uc3 import cell_id, iso_ms  # noqa: E402
 
 
@@ -21,6 +21,9 @@ def spark():
         SparkSession.builder.master("local[1]")
         .appName("test-eval-ml")
         .config("spark.ui.enabled", "false")
+        # Wi-Fi değişince makine adı eski IP'ye çözülebiliyor; test yalnız yerel adresi kullanır
+        .config("spark.driver.bindAddress", "127.0.0.1")
+        .config("spark.driver.host", "127.0.0.1")
         .getOrCreate()
     )
     session.sparkContext.setLogLevel("ERROR")
@@ -45,6 +48,26 @@ def test_latest_labels_picks_newest_revision(spark):
     }
     assert out["cell_1"] == ("LABELED", 1.0, 30)
     assert out["cell_2"] == ("LABELED", 0.0, 15)
+
+    # geçmiş tarihli değerlendirme, daha sonra üretilmiş etiketleri görmez
+    past = {r["entity_id"]: (r["label_status"], r["label"]) for r in latest_labels(df, as_of_ms=20).collect()}
+    assert past == {"cell_1": ("LABELED", 0.0), "cell_2": ("LABELED", 0.0)}
+
+
+def test_final_matches_ignores_retracted_match(spark):
+    rows = [
+        ("kept", "PENDING_VALIDATION", 10, None, None, 1),
+        ("kept", "MATCHED", 10, "A", 1, 1),             # aynı anda: eşleşme son durumdur
+        ("retracted", "MATCHED", 20, "B", 1, 1),
+        ("retracted", "REVISED", 30, None, None, 1),    # eşleşme geri çekildi: B geri gelmemeli
+        ("retracted_same_ms", "MATCHED", 40, "C", 1, 1),
+        ("retracted_same_ms", "REVISED", 40, None, None, 1),
+        ("moved", "MATCHED", 50, "D", 1, 1),
+        ("moved", "REVISED", 60, "E", 2, 1),
+    ]
+    df = spark.createDataFrame(rows, "candidate_id string, state string, event_ms long, catalog_event_id string, "
+                                     "catalog_version int, emitted_wall_ms long")
+    assert final_matches(df) == {"kept": "A", "moved": "E"}
 
 
 def test_compute_metrics_forecast_brier_and_pending(spark):

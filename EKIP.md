@@ -74,8 +74,8 @@ scripts/submit.sh jobs/uc2_job.py --mode live --run-id exp3b-v2-uc2 --rule-versi
 **5. Puanlama (kurs scorer'ı).**
 ```bash
 docker compose exec -T namenode bash -c "rm -rf /tmp/exp && hdfs dfs -get /seismic /tmp/exp"
-rm -rf export && docker compose cp namenode:/tmp/exp/. export
-python scorer/scorer.py --export export --run-id dev-live-001 --uc 1 --start 2019-07-06T00:00:00Z --end 2019-07-07T00:00:00Z
+rm -rf export/son && mkdir -p export/son && docker compose cp namenode:/tmp/exp/. export/son   # export/ klasörünün tamamını silme: yedekler orada
+python scorer/scorer.py --export export/son --run-id dev-live-001 --uc 1 --start 2019-07-06T00:00:00Z --end 2019-07-07T00:00:00Z
 ```
 
 Teknoloji spike'ının sonuçları ve karşılaşılan sorunlar: [docs/spike.md](docs/spike.md).

@@ -42,7 +42,7 @@ OUT_COLS = [("rtype", StringType(), ""), ("seed_id", StringType(), ""), ("trigge
             ("mean_delay_ms", DoubleType(), 0.0), ("late_start_ms", LongType(), 0), ("n_samples", IntegerType(), 0),
             ("pd", DoubleType(), 0.0), ("tauc", DoubleType(), 0.0), ("ready_event_ms", LongType(), 0),
             ("wm_ms", LongType(), 0),             # rtype='wm': bu çağrıdaki global watermark (heartbeat için)
-            ("received_wall_ms", LongType(), 0),  # parçaların UC1'e geldiği duvar saati (UC4 third_chunk_arrival)
+            ("received_wall_ms", LongType(), 0),  # p3s: pencereyi tamamlayan parçanın geliş saati (UC4 third_chunk_arrival)
             ("emitted_wall_ms", LongType(), 0)]
 OUT_SCHEMA = StructType([StructField(n, t) for n, t, _ in OUT_COLS])
 STATE_SCHEMA = StructType([StructField("json", StringType())])
@@ -51,12 +51,12 @@ STATE_SCHEMA = StructType([StructField("json", StringType())])
 class UC1Processor(StatefulProcessor):
     """seed_id başına keyed state: pulse.uc1.Channel'ın JSON hali + bir event-time timer."""
 
-    def __init__(self, rules: dict, stations_csv: str):
-        self.rules, self.stations_csv = rules, stations_csv
+    def __init__(self, rules: dict, stations_csv: str, realtime_offset_ms=None):
+        self.rules, self.stations_csv, self.realtime_offset_ms = rules, stations_csv, realtime_offset_ms
 
     def init(self, handle: StatefulProcessorHandle) -> None:
-        from pulse.uc1 import Channel  # executor tarafında içe aktar
-        self.Channel = Channel
+        from pulse import uc1  # executor tarafında içe aktar
+        self.Channel, self.uc1 = uc1.Channel, uc1
         self.handle = handle
         self.state = handle.getValueState("channel", STATE_SCHEMA)
         self.sens = {k: float(v["sensitivity_counts_per_m_s"]) for k, v in common.load_stations(self.stations_csv).items()}
@@ -97,8 +97,10 @@ class UC1Processor(StatefulProcessor):
         batch = pd.concat(list(rows), ignore_index=True).sort_values(["kpart", "koff"])  # Kafka sırası, deterministik
         out = []
         for r in batch.itertuples(index=False):
+            end = self.uc1.chunk_end_ms(int(r.start_event_ms), len(r.samples), float(r.sampling_rate))
             out += ch.on_chunk({"start_event_ms": int(r.start_event_ms), "sampling_rate": float(r.sampling_rate),
-                                "samples": r.samples.tolist() if hasattr(r.samples, "tolist") else list(r.samples)},
+                                "samples": r.samples.tolist() if hasattr(r.samples, "tolist") else list(r.samples),
+                                "rx_wall_ms": self.uc1.arrival_wall_ms(received, end, self.realtime_offset_ms)},
                                defer=True)
         out += ch.flush_dsp()  # batch'teki tüm parçalar için tek (birleştirilmiş) DSP geçişi
         self._save_and_rearm(ch)
@@ -136,7 +138,8 @@ def build(spark, a, rules):
               .filter(F.expr("CASE WHEN type IS NULL THEN event_ts END IS NOT NULL"))
               .select("seed_id", "start_event_ms", "sampling_rate", "samples", "kpart", "koff"))
     return chunks.groupBy("seed_id").transformWithStateInPandas(
-        statefulProcessor=UC1Processor(rules, os.path.join(common.ROOT, "data", "stations.csv")),
+        statefulProcessor=UC1Processor(rules, os.path.join(common.ROOT, "data", "stations.csv"),
+                                       a.replay_offset_ms if a.replay_speed in ("1", "1.0") else None),
         outputStructType=OUT_SCHEMA, outputMode="Append", timeMode="EventTime")
 
 
