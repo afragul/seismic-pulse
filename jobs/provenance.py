@@ -56,4 +56,19 @@ def record_run(spark, a, rules, run_kind: str):
                   "replay_speed string, replay_offset_ms bigint, reorder_lateness_ms bigint, "
                   "start_time timestamp, end_time timestamp")
         df = spark.createDataFrame(row, schema).select(*cols)
-        df.coalesce(1).write.mode("append").parquet(f"{common.SEISMIC}/bounded/experiment_runs")
+        append_row(spark, df, a.run_id, run_kind, start)
+
+
+def append_row(spark, df, run_id: str, run_kind: str, start: datetime):
+    """Önce koşuya özel klasöre yazılır, sonra tabloya taşınır. Doğrudan append edilirse aynı anda biten iki job
+    (ör. UC1 ve UC2) tablonun ortak _temporary klasörünü birbirinin altından siler ve bir koşunun satırı kaybolur."""
+    name = f"{run_id}-{run_kind}-{int(start.timestamp() * 1000)}"
+    table, staging = f"{common.SEISMIC}/bounded/experiment_runs", f"{common.SEISMIC}/_staging/experiment_runs/{name}"
+    df.coalesce(1).write.mode("overwrite").parquet(staging)
+    path = spark._jvm.org.apache.hadoop.fs.Path
+    fs = path(staging).getFileSystem(spark._jsc.hadoopConfiguration())
+    fs.mkdirs(path(table))
+    part = next(s.getPath() for s in fs.listStatus(path(staging)) if s.getPath().getName().startswith("part-"))
+    if not fs.rename(part, path(f"{table}/{name}.parquet")):
+        raise OSError(f"experiment_runs satırı taşınamadı: {name}")
+    fs.delete(path(staging), True)

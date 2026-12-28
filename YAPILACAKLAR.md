@@ -81,7 +81,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Rapor: her kabul kontrolü ve deney için bir bölüm (run_id + scorer çıktısı + Hive ekran görüntüsü) | | ⏳ | |
 | Rapor: en zor veri problemleri, başka track neyi farklı yapardı | | ⏳ | watermark pushdown, S3 hızı, scorer belirsizliği |
 | `.zip`: kod, config, Hive DDL, Avro şemaları, kural ve model JSON'ları | | ⏳ | |
-| Sunum + canlı demo: kısa bir pencereyi replay et, tetik ve adayları göster, Hive'da sorgula | | ⏳ | |
+| Sunum + canlı demo: kısa bir pencereyi replay et, tetik ve adayları göster, Hive'da sorgula | | 🟡 | demo hazır: `python scripts/demo.py` (~6,5 dk; `demo-28-1513`: M7.1 uyarısı +32 s, katalogla MATCHED). Yedek: `--replay-log` |
 
 ## Önerilen sıra
 1. **Şimdi (disk gerekmez):** UC3, UC4 eğitimi, ML platform tabloları, deney 2 ve 3 (Dev tier).

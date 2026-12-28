@@ -94,7 +94,7 @@ Teknoloji spike'ının sonuçları ve karşılaşılan sorunlar: [docs/spike.md]
 | ML platformu (JSON model, tek skorlama fonksiyonu: `pulse/ml.py`) | ✅ Ortak tablolar ve gecikmeli etiket (`jobs/eval_ml.py`) |
 | Tam veri (40 istasyon × 14 gün) | ✅ `full-live-001`, `full-bnd-001`, `full-uc2-live-001`, `full-uc2-bnd-001` |
 | Deneyler (reconciliation, jitter, v2, kill/restart, performans) | 🟡 Deney 3 (v2) ve Deney 1'in aday/tahmin karşılaştırması Dev'de tamam, tam veride koşulmadı; bkz. [YAPILACAKLAR.md](YAPILACAKLAR.md) |
-| Rapor + demo | 🟡 deney özeti: `docs/seismic_pulse_rapor.pdf`; ödevin istediği bölümler eksik |
+| Rapor + demo | 🟡 canlı demo hazır (`python scripts/demo.py`); deney özeti: `docs/seismic_pulse_rapor.pdf`; ödevin istediği bölümler eksik |
 
 ## Çalışma kuralları
 - Her zaman UTC. `_event_ms` (2019 zaman çizgisi) ile `_wall_ms` (sistem saati) asla birbirinden çıkarılmaz.
