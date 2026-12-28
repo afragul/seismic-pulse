@@ -45,6 +45,8 @@ python scorer/test_scorer.py
 docker compose up -d --build                         # Kafka :9092, HDFS UI :9870, Hive :10000, Spark UI :4040
 docker compose exec spark bash                       # Spark konteynerine gir
 ```
+**Dikkat:** namenode konteyneri her başlatıldığında HDFS'i yeniden formatlar (kurs compose'undaki `ENSURE_NAMENODE_DIR` gerçek dizini göstermiyor).
+Docker'ı durdurmadan, yeniden başlatmadan önce sonuçları 5. adımdaki gibi HDFS'ten yerel klasöre kopyala.
 
 **3. Dev verisini indir ve akıt.** S3 bağlantı başına çok yavaş (~15 KB/s), bu yüzden paralel indirici kullan:
 ```bash
@@ -62,11 +64,10 @@ scripts/submit.sh jobs/uc1_job.py --mode bounded --run-id dev-bnd-001
 scripts/hive.sh repair && scripts/hive.sh sql "SELECT count(*) FROM triggers_avro WHERE run_id='dev-live-001'"
 ```
 
-**Deney 3 (v2) için.** `alert_tier` alanını tablolara bir kez ekle, sonra v2'yi eğit ve v1'in yanında koş:
+**Deney 3 (v2) için.** `alert_tier` alanını tablolara bir kez ekle. v2 eğitildi (`train-uc4-v2b`), dosyası repoda; v1'in yanında koş:
 ```bash
 scripts/hive.sh evolve
-scripts/submit.sh jobs/train_uc4.py --run-id train-uc4-v2b --model-version v2 --reg-param 0.1 --alert-tiers HIGH:5.0 \
-  --uc1-run uc4-train-uc1 --uc2-run uc4-train-uc2     # models/eew_magnitude/v2.json varsa durur
+scripts/submit.sh jobs/uc1_job.py --mode live --run-id exp3b-v2-uc1 --rule-version v2 --stop-when-idle 2
 scripts/submit.sh jobs/uc2_job.py --mode live --run-id exp3b-v2-uc2 --rule-version v2 --model eew_magnitude:v2 --stop-when-idle 2
 ```
 
@@ -92,7 +93,7 @@ Teknoloji spike'ının sonuçları ve karşılaşılan sorunlar: [docs/spike.md]
 | UC4 erken büyüklük: Pd/τc UC1'de, tahmin UC2'de | ✅ `eew_magnitude` v1 (`train-uc4-v1`); tam veride MAE 0,850 (`full-uc2-live-001`) |
 | ML platformu (JSON model, tek skorlama fonksiyonu: `pulse/ml.py`) | ✅ Ortak tablolar ve gecikmeli etiket (`jobs/eval_ml.py`) |
 | Tam veri (40 istasyon × 14 gün) | ✅ `full-live-001`, `full-bnd-001`, `full-uc2-live-001`, `full-uc2-bnd-001` |
-| Deneyler (reconciliation, jitter, v2, kill/restart, performans) | 🟡 Deney 1 karşılaştırması ve Deney 3 (v2) tekrar koşulacak, bkz. [YAPILACAKLAR.md](YAPILACAKLAR.md) |
+| Deneyler (reconciliation, jitter, v2, kill/restart, performans) | 🟡 Deney 3 (v2) ve Deney 1'in aday/tahmin karşılaştırması Dev'de tamam, tam veride koşulmadı; bkz. [YAPILACAKLAR.md](YAPILACAKLAR.md) |
 | Rapor + demo | 🟡 deney özeti: `docs/seismic_pulse_rapor.pdf`; ödevin istediği bölümler eksik |
 
 ## Çalışma kuralları
