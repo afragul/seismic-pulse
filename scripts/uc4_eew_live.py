@@ -17,7 +17,8 @@ sys.path.insert(0, ROOT)
 from scorer.scorer import final_catalog, load, stations, uc2
 
 STOP_IDLE = 3  # jobs/common.py await_query 10 s'de bir yoklar: 30 s veri gelmezse job durur
-EXPORT = "export/eew"  # yalnız bu klasör yenilenir; export/ altındaki diğer sonuçlara dokunulmaz
+LOG_DIR = "export/eew-logs"  # Spark stderr dosyaları (koşu başına uc1/uc2)
+EXPORT = "export/eew"  # --export ile değişir; yalnız bu klasör yenilenir, export/ altındaki diğer sonuçlara dokunulmaz
 
 # align_at (gerçek hızın başladığı an) depremden ~150 s öncedir: Spark açılıp ilk yavaş batch'lerini deprem
 # gelmeden bitirsin. Daha kısa tutulursa gecikme değil Spark'ın açılış süresi ölçülür (eew2-* koşularındaki hata).
@@ -31,6 +32,18 @@ SCENARIOS = [
      "2019-07-06T03:15:00Z", "2019-07-06T03:25:00Z", 5000, "2019-07-06T03:19:00Z", "2019-07-06T03:21:00Z"),
     ("eew4-m71-l1", "M7.1 L=1s", "2019-07-06T03:15:00Z", "2019-07-06T03:17:24Z", "2019-07-06T03:20:54Z",
      "2019-07-06T03:15:00Z", "2019-07-06T03:25:00Z", 1000, "2019-07-06T03:19:00Z", "2019-07-06T03:21:00Z"),
+    # Ödevin iki 60 dakikalık penceresi (M6.4 17:00-18:00, M7.1 02:45-03:45), tamamı gerçek hızda.
+    # Oynatma pencereden 3 dk önce başlar, skor yalnız 60 dakikanın içinden alınır: Spark'ın ~2 dk'lık açılışı
+    # ölçüme karışmaz. Gecikmeler o saatteki tüm tahminlerden (öncü ve artçılar dahil) gelir: medyan ve p95.
+    # Gecikme makineye bağlı olduğundan aynı depremin L=5s ve L=1s koşuları aynı makinede koşulmalı.
+    ("eew5-m64-l5", "M6.4 60 dk L=5s", "2019-07-04T16:57:00Z", "2019-07-04T16:57:00Z", "2019-07-04T18:00:00Z",
+     "2019-07-04T16:57:00Z", "2019-07-04T18:10:00Z", 5000, "2019-07-04T17:00:00Z", "2019-07-04T18:00:00Z"),
+    ("eew5-m64-l1", "M6.4 60 dk L=1s", "2019-07-04T16:57:00Z", "2019-07-04T16:57:00Z", "2019-07-04T18:00:00Z",
+     "2019-07-04T16:57:00Z", "2019-07-04T18:10:00Z", 1000, "2019-07-04T17:00:00Z", "2019-07-04T18:00:00Z"),
+    ("eew5-m71-l5", "M7.1 60 dk L=5s", "2019-07-06T02:42:00Z", "2019-07-06T02:42:00Z", "2019-07-06T03:45:00Z",
+     "2019-07-06T02:42:00Z", "2019-07-06T03:55:00Z", 5000, "2019-07-06T02:45:00Z", "2019-07-06T03:45:00Z"),
+    ("eew5-m71-l1", "M7.1 60 dk L=1s", "2019-07-06T02:42:00Z", "2019-07-06T02:42:00Z", "2019-07-06T03:45:00Z",
+     "2019-07-06T02:42:00Z", "2019-07-06T03:55:00Z", 1000, "2019-07-06T02:45:00Z", "2019-07-06T03:45:00Z"),
 ]
 
 
@@ -42,16 +55,36 @@ def run_cmd(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, check=True, **kw)
 
 
+KAFKA_TOPICS = ["docker", "compose", "exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh",
+                "--bootstrap-server", "localhost:9092"]
+
+
+def topic_exists(topic: str) -> bool:
+    r = subprocess.run(KAFKA_TOPICS + ["--list"], cwd=ROOT, capture_output=True, text=True)
+    return topic in r.stdout.split()
+
+
+def wait_topic(topic: str, present: bool, timeout_s: int = 60):
+    for _ in range(timeout_s):
+        if topic_exists(topic) == present:
+            return
+        time.sleep(1)
+    raise SystemExit(f"Kafka topic {topic} {'oluşturulamadı' if present else 'silinemedi'} ({timeout_s} s)")
+
+
 def kafka_topic(action: str, topic: str, parts: int = 12):
-    base = ["docker", "compose", "exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh",
-            "--bootstrap-server", "localhost:9092"]
+    """Silme asenkron: hemen ardından create 'marked for deletion' ile sessizce başarısız olabiliyordu ve UC2,
+    tetik topic'i olmadığı için açılışta kapanıyordu. Artık her adım topic listesinden doğrulanır."""
     if action == "create":
-        subprocess.run(base + ["--create", "--if-not-exists", "--topic", topic,
-                               "--partitions", str(parts), "--replication-factor", "1"],
+        subprocess.run(KAFKA_TOPICS + ["--create", "--if-not-exists", "--topic", topic,
+                                       "--partitions", str(parts), "--replication-factor", "1"],
                        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        wait_topic(topic, present=True)
     elif action == "delete":
-        subprocess.run(base + ["--delete", "--topic", topic],
-                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if topic_exists(topic):
+            subprocess.run(KAFKA_TOPICS + ["--delete", "--topic", topic],
+                           cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            wait_topic(topic, present=False)
 
 
 def run_scenario(sc, stop_idle: int):
@@ -60,7 +93,6 @@ def run_scenario(sc, stop_idle: int):
     tr_topic = f"seis.eew.trig.{run_id}"
     kafka_topic("delete", wf_topic)
     kafka_topic("delete", tr_topic)
-    time.sleep(1)
     kafka_topic("create", wf_topic, 12)
     kafka_topic("create", tr_topic, 1)
 
@@ -83,6 +115,11 @@ def run_scenario(sc, stop_idle: int):
     )
     time.sleep(2.0)
 
+    # Spark'ın stderr'i dosyaya yazılır: PIPE'a yazıp koşu bitene kadar okumazsak ~64 KB'ta tampon dolar ve
+    # Spark log yazarken bloklanır (bir saatlik koşuda gerçek risk).
+    os.makedirs(LOG_DIR, exist_ok=True)
+    err1_path, err2_path = (os.path.join(LOG_DIR, f"{run_id}-{j}.err") for j in ("uc1", "uc2"))
+    err1_f, err2_f = open(err1_path, "w"), open(err2_path, "w")
     env_uc1 = {**os.environ, "DRIVER_MEM": "1g", "PAR": "2"}
     env_uc2 = {**os.environ, "DRIVER_MEM": "1g", "PAR": "1"}
     uc1 = subprocess.Popen(
@@ -92,7 +129,7 @@ def run_scenario(sc, stop_idle: int):
          "--lateness-ms", str(lat_ms), "--watermark-delay-s", "3",
          "--interval", "1 seconds", "--stop-when-idle", str(stop_idle),
          "--replay-speed", "1", "--replay-offset-ms", str(offset_ms)],
-        cwd=ROOT, env=env_uc1, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT, env=env_uc1, stdout=subprocess.DEVNULL, stderr=err1_f,
     )
     uc2_p = subprocess.Popen(
         ["bash", "scripts/submit.sh", "jobs/uc2_job.py",
@@ -100,21 +137,23 @@ def run_scenario(sc, stop_idle: int):
          "--triggers-topic", tr_topic, "--candidates-topic", "none",
          "--model", "eew_magnitude:v1",
          "--catalog-start", cat_start, "--end", cat_end, "--max-offsets", "500000",
+         "--lateness-ms", str(lat_ms),  # UC2 kullanmaz; experiment_runs satırı UC1 ile aynı L'yi göstersin
          "--interval", "1 seconds", "--stop-when-idle", str(stop_idle + 1),
          "--replay-speed", "1", "--replay-offset-ms", str(offset_ms)],
-        cwd=ROOT, env=env_uc2, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT, env=env_uc2, stdout=subprocess.DEVNULL, stderr=err2_f,
     )
 
     assert prod.wait() == 0, f"producer hata ({run_id})"
     print(f"  producer tamam ({run_id}), Spark kapanışı bekleniyor...", flush=True)
-    _, err1 = uc1.communicate()
-    _, err2 = uc2_p.communicate()
-    if uc1.returncode != 0:
-        print(err1[-1500:], file=sys.stderr)
-        raise SystemExit(f"uc1 hata ({run_id})")
-    if uc2_p.returncode != 0:
-        print(err2[-1500:], file=sys.stderr)
-        raise SystemExit(f"uc2 hata ({run_id})")
+    uc1.wait()
+    uc2_p.wait()
+    err1_f.close()
+    err2_f.close()
+    for name, proc, path in (("uc1", uc1, err1_path), ("uc2", uc2_p, err2_path)):
+        if proc.returncode != 0:
+            with open(path) as f:
+                print(f.read()[-1500:], file=sys.stderr)
+            raise SystemExit(f"{name} hata ({run_id}), log: {path}")
 
     kafka_topic("delete", wf_topic)
     kafka_topic("delete", tr_topic)
@@ -123,8 +162,14 @@ def run_scenario(sc, stop_idle: int):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="", help="yalnızca bu alt dizeyi içeren run_id'leri çalıştır (ör. m71)")
+    ap.add_argument("--only", default="", help="yalnızca bu alt dizeyi içeren run_id'leri çalıştır (ör. eew5-m71)")
+    ap.add_argument("--export", default=EXPORT, help="HDFS'in kopyalanacağı klasör (silinip yeniden yazılır)")
     a = ap.parse_args()
+    if not a.only:
+        raise SystemExit("--only ver (ör. eew5-m64): tüm senaryolar birlikte ~5 saat sürer")
+    exp = os.path.normpath(a.export)
+    if os.path.dirname(exp) != "export":  # klasör silinip yeniden yazılır: export/'in kendisi ya da dışı olamaz
+        raise SystemExit(f"--export export/<ad> biçiminde olmalı (verilen: {a.export})")
 
     stop_idle = STOP_IDLE
     to_run = [sc for sc in SCENARIOS if not a.only or a.only in sc[0]]
@@ -134,26 +179,26 @@ def main():
     print("\n=== HDFS -> export ===", flush=True)
     run_cmd(["docker", "compose", "exec", "-T", "namenode", "bash", "-c",
              "rm -rf /tmp/exp && hdfs dfs -get /seismic /tmp/exp"])
-    run_cmd(["bash", "-c", f"rm -rf {EXPORT} && mkdir -p {EXPORT} && docker compose cp namenode:/tmp/exp/. {EXPORT}"])
+    run_cmd(["bash", "-c", f"rm -rf {a.export} && mkdir -p {a.export} && docker compose cp namenode:/tmp/exp/. {a.export}"])
 
     cat = final_catalog("data")
     sta = stations("data")
-    print("\n=== 4 SENARYO ÖZETİ: GECİKME BÜTÇESİ, LEAD TIME & BLIND ZONE ===")
+    print("\n=== SENARYO ÖZETİ: GECİKME BÜTÇESİ, LEAD TIME & BLIND ZONE ===")
     for sc in to_run:
         run_id, label, *_, s0, s1 = sc
         out = subprocess.check_output(
-            [sys.executable, "scorer/scorer.py", "--export", EXPORT, "--assets", "data",
+            [sys.executable, "scorer/scorer.py", "--export", a.export, "--assets", "data",
              "--run-id", run_id, "--uc", "4", "--start", s0, "--end", s1],
             cwd=ROOT, text=True,
         )
         res = json.loads(out)
         v1 = res.get("uc4", {}).get("v1", {})
-        runs = load(EXPORT, "experiment_runs", run_id)
+        runs = load(a.export, "experiment_runs", run_id)
         offset = runs[0].get("replay_offset_ms") if runs else None
-        _, _, matches = uc2(EXPORT, "data", run_id, iso_ms(s0), iso_ms(s1), cat, sta)
+        _, _, matches = uc2(a.export, "data", run_id, iso_ms(s0), iso_ms(s1), cat, sta)
 
         big_info = {}
-        for f in glob.glob(f"{EXPORT}/**/predictions_avro/**/*.avro", recursive=True):
+        for f in glob.glob(f"{a.export}/**/predictions_avro/**/*.avro", recursive=True):
             if "model_name=eew_magnitude" not in f:
                 continue
             with open(f, "rb") as fh:
@@ -184,7 +229,8 @@ def main():
 
         sc_lat = v1.get("scoring_latency_ms", {})
         e2e_lat = v1.get("end_to_end_latency_ms", {})
-        print(f"\n[{label} | {run_id}] scoring={sc_lat.get('median')} ms | e2e={e2e_lat.get('median')} ms | budget={json.dumps(big_info)}")
+        print(f"\n[{label} | {run_id}] scoring med={sc_lat.get('median')} p95={sc_lat.get('p95')} ms | "
+              f"e2e med={e2e_lat.get('median')} p95={e2e_lat.get('p95')} ms | budget={json.dumps(big_info)}")
         for ev_k, cities in v1.get("lead_time_s", {}).items():
             bz = [c for c, t in cities.items() if t <= 0]
             print(f"  {ev_k}: {cities}")
