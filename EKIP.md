@@ -71,6 +71,19 @@ scripts/submit.sh jobs/uc1_job.py --mode live --run-id exp3b-v2-uc1 --rule-versi
 scripts/submit.sh jobs/uc2_job.py --mode live --run-id exp3b-v2-uc2 --rule-version v2 --model eew_magnitude:v2 --stop-when-idle 2
 ```
 
+**UC4 / Deney 5: gerçek hızda 60 dakikalık pencereler.** Her deprem iki koşu (L=5s ve L=1s), toplam ~2 saat 20 dk.
+Gecikme makineye bağlı: bir depremin iki koşusu **aynı makinede**, sırayla koşulur (paralel değil). M6.4 için:
+```bash
+git pull                                              # eew5-* senaryoları main'de olmalı
+export SSL_CERT_FILE=$(python -m certifi)
+python scripts/fetch_waveforms.py --stations dev --days 2019-07-04     # ~60 MB; koşudan ÖNCE indir
+docker compose up -d --build && scripts/hive.sh init  # küme zaten açıksa yeniden başlatma
+mkdir -p export && caffeinate -i python scripts/uc4_eew_live.py --only eew5-m64 --export export/eew5 2>&1 | tee export/eew5-m64.log
+```
+M7.1 için `--days 2019-07-06` ve `--only eew5-m71`. Koşu boyunca bilgisayar açık ve şarjda kalsın, ağır iş yapılmasın (`caffeinate` yalnız macOS'ta var; Windows/Linux'ta onu sil ve uykuyu kapat).
+Bitince `export/eew5` klasörünü, `export/eew5-m64.log` dosyasını ve makine bilgisini (`sysctl -n machdep.cpu.brand_string`,
+Docker Desktop'ta ayrılan CPU/RAM) zip'leyip gönder.
+
 **5. Puanlama (kurs scorer'ı).**
 ```bash
 docker compose exec -T namenode bash -c "rm -rf /tmp/exp && hdfs dfs -get /seismic /tmp/exp"
