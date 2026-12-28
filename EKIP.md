@@ -62,6 +62,14 @@ scripts/submit.sh jobs/uc1_job.py --mode bounded --run-id dev-bnd-001
 scripts/hive.sh repair && scripts/hive.sh sql "SELECT count(*) FROM triggers_avro WHERE run_id='dev-live-001'"
 ```
 
+**Deney 3 (v2) için.** `alert_tier` alanını tablolara bir kez ekle, sonra v2'yi eğit ve v1'in yanında koş:
+```bash
+scripts/hive.sh evolve
+scripts/submit.sh jobs/train_uc4.py --run-id train-uc4-v2b --model-version v2 --reg-param 0.1 --alert-tiers HIGH:5.0 \
+  --uc1-run uc4-train-uc1 --uc2-run uc4-train-uc2     # models/eew_magnitude/v2.json varsa durur
+scripts/submit.sh jobs/uc2_job.py --mode live --run-id exp3b-v2-uc2 --rule-version v2 --model eew_magnitude:v2 --stop-when-idle 2
+```
+
 **5. Puanlama (kurs scorer'ı).**
 ```bash
 docker compose exec -T namenode bash -c "rm -rf /tmp/exp && hdfs dfs -get /seismic /tmp/exp"
@@ -79,13 +87,13 @@ Teknoloji spike'ının sonuçları ve karşılaşılan sorunlar: [docs/spike.md]
 | UC1 çekirdeği (`pulse/uc1.py`), 5 fixture × L=1s/5s | ✅ 20/20 test |
 | Teknoloji spike (keyed state, timer, live = bounded, Avro → Hive) | ✅ [docs/spike.md](docs/spike.md) |
 | UC1 Spark job'u (`jobs/uc1_job.py`), live + bounded, idempotent yazım | ✅ Dev günü üzerinde puanlanıyor |
-| UC2 association + katalog eşleştirme (`pulse/uc2.py`, `jobs/uc2_job.py`) | ✅ Dev günü: eşleşme %90, resmi eşleştirmeyle uyum %95 |
+| UC2 association + katalog eşleştirme (`pulse/uc2.py`, `jobs/uc2_job.py`) | ✅ Tam veri: resmi eşleştirmeyle uyum %99,17 (`full-uc2-live-001`) |
 | UC3 bölge profilleri + tahmin | ✅ `forecast_m3_7d` v1 |
-| UC4 erken büyüklük: Pd/τc UC1'de, tahmin UC2'de | 🟡 v0 çalışıyor; v1 eğitim kodu hazır (`jobs/train_uc4.py`), Spark koşusu bekliyor |
-| ML platformu (JSON model, tek skorlama fonksiyonu: `pulse/ml.py`) | 🟡 skorlama hazır; eğitim job'ları sırada |
-| Tam veri (40 istasyon × 14 gün) | ⛔ disk: ~11 GB miniSEED + Kafka ~6-10 GB gerekiyor |
-| Deneyler (reconciliation, jitter, v2, kill/restart, performans) | ⏳ |
-| Rapor + demo | ⏳ |
+| UC4 erken büyüklük: Pd/τc UC1'de, tahmin UC2'de | ✅ `eew_magnitude` v1 (`train-uc4-v1`); tam veride MAE 0,850 (`full-uc2-live-001`) |
+| ML platformu (JSON model, tek skorlama fonksiyonu: `pulse/ml.py`) | ✅ Ortak tablolar ve gecikmeli etiket (`jobs/eval_ml.py`) |
+| Tam veri (40 istasyon × 14 gün) | ✅ `full-live-001`, `full-bnd-001`, `full-uc2-live-001`, `full-uc2-bnd-001` |
+| Deneyler (reconciliation, jitter, v2, kill/restart, performans) | 🟡 Deney 1 karşılaştırması ve Deney 3 (v2) tekrar koşulacak, bkz. [YAPILACAKLAR.md](YAPILACAKLAR.md) |
+| Rapor + demo | 🟡 deney özeti: `docs/seismic_pulse_rapor.pdf`; ödevin istediği bölümler eksik |
 
 ## Çalışma kuralları
 - Her zaman UTC. `_event_ms` (2019 zaman çizgisi) ile `_wall_ms` (sistem saati) asla birbirinden çıkarılmaz.

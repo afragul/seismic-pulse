@@ -65,9 +65,9 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 ## Deneyler (Kappa 15 · Robustness 20)
 | # | İş | Sahip | Durum | Not |
 |---|---|---|---|---|
-| 1 | Reconciliation: 14 gün live vs bounded, her farkı sınıflandır | | ✅ | `triggers`, `candidates`, `predictions` 0/0 fark; `station_health` kopya sebebi sınıflandırıldı |
+| 1 | Reconciliation: 14 gün live vs bounded, her farkı sınıflandır | | 🟡 | `triggers`, `candidates`, `predictions` 0/0 fark; `station_health` kopya sebebi sınıflandırıldı. `scripts/reconcile.py` artık `candidates`, `predictions` ve `region_profiles` tablolarını da karşılaştırıyor; `full-*` ve `uc3-*` çiftlerinde çalıştırılıp çıktısı rapora konacak |
 | 2 | Late-data: bir gün `--jitter 0/5` × L=1s/5s, tetik / aday / geç chunk sayıları | | ✅ | `exp2-j{0,5}-l{1,5}-uc{1,2}` doğrulandı; `j5-l1` altında 57.226 geç chunk |
-| 3 | v2: tetik eşiği 4,0 → 3,5 (`config/rules/v2.json`), bir modelin v2'si + yeni varsayılanlı alan; Hive'da karşılaştırma, switch / rollback, Avro şema çözümleme | | ✅ | `eew_magnitude:v2` (`exp3-v2-m2-uc2`), rollback (`exp3-rollback-v1-uc2`), Hive & `fastavro` `alert_tier='STANDARD'` OK |
+| 3 | v2: tetik eşiği 4,0 → 3,5 (`config/rules/v2.json`), bir modelin v2'si + yeni varsayılanlı alan; Hive'da karşılaştırma, switch / rollback, Avro şema çözümleme | | 🟡 | `eew_magnitude:v2` (`exp3-v2-m2-uc2`), rollback (`exp3-rollback-v1-uc2`), Hive & `fastavro` `alert_tier='STANDARD'` OK. **Tekrarlanacak:** `models/eew_magnitude/v2.json` katsayıları v1'in tam 1/1,05 katı, intercept ve metrikler v1 ile aynı (eğitilmiş görünmüyor). `alert_tier` kodu ve şeması eklendi (`config/avro/predictions_avro_v2.avsc`, `scripts/hive.sh evolve`, `tests/test_alert_tier.py`), Spark/Hive'da henüz koşulmadı |
 | 4 | Fault tolerance: M7.1 saatinde job'u öldür, yeniden başlat; kayıp / tekrar yok, recovery süresi | | ✅ | `exp4-ft-crash` `SIGKILL` + checkpoint recovery: 0 kayıp / 0 kopya (13.574 trigger, 14.400 health) |
 | 5 | Performans: 14 gün `--speed max`, paralellik 1/2/4; `--speed 1` gecikmeleri; Avro vs Parquet boyut ve sorgu süresi | | ✅ | PAR 1→4 2,66× batch hızlanma; 14 gün Avro 74,85 MB vs Parquet 124,36 MB; Hive süreleri ölçüldü |
 | 6 | Provenance: her koşu `experiment_runs` satırı | | ✅ | `jobs/provenance.py` |
