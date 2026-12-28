@@ -146,7 +146,7 @@ def main():
                str(LATENESS_MS), "--watermark-delay-s", "3"], logs[1], DRIVER_MEM="1g", PAR="2"),
         popen(["bash", "scripts/submit.sh", "jobs/uc2_job.py", *common, "--candidates-topic", ca, "--model",
                "eew_magnitude:v1", "--catalog-start", START, "--end", "2019-07-06T03:40:00Z", "--max-offsets",
-               "500000"], logs[2], DRIVER_MEM="1g", PAR="1"),
+               "500000", "--lateness-ms", str(LATENESS_MS)], logs[2], DRIVER_MEM="1g", PAR="1"),
     ]
     ok = False
     try:

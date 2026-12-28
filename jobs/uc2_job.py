@@ -194,13 +194,15 @@ def main():
     ap.add_argument("--stop-when-idle", type=int, default=0)
     ap.add_argument("--replay-speed", default="")
     ap.add_argument("--replay-offset-ms", type=int, default=None)
+    ap.add_argument("--lateness-ms", type=int,
+                    help="yalnız experiment_runs kaydı için: UC2 L'yi kullanmaz, UC1'e verilen değer aynen kaydedilir")
     a = ap.parse_args()
     a.triggers_topic = a.triggers_topic or f"seis.triggers.{a.rule_version}"
     if a.candidates_topic is None and a.mode == "live":
         a.candidates_topic = f"seis.candidates.{a.rule_version}"
     if a.candidates_topic == "none":
         a.candidates_topic = None
-    rules = load_rules(a.rule_version)
+    rules = load_rules(a.rule_version, **({"lateness_ms": a.lateness_ms} if a.lateness_ms is not None else {}))
     model = load_model(*a.model.split(":"))
 
     spark = common.spark_session(f"uc2-{a.mode}-{a.run_id}", shuffle_partitions=1)

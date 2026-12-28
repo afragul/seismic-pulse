@@ -137,6 +137,7 @@ def run_scenario(sc, stop_idle: int):
          "--triggers-topic", tr_topic, "--candidates-topic", "none",
          "--model", "eew_magnitude:v1",
          "--catalog-start", cat_start, "--end", cat_end, "--max-offsets", "500000",
+         "--lateness-ms", str(lat_ms),  # UC2 kullanmaz; experiment_runs satırı UC1 ile aynı L'yi göstersin
          "--interval", "1 seconds", "--stop-when-idle", str(stop_idle + 1),
          "--replay-speed", "1", "--replay-offset-ms", str(offset_ms)],
         cwd=ROOT, env=env_uc2, stdout=subprocess.DEVNULL, stderr=err2_f,

@@ -54,6 +54,8 @@ export SSL_CERT_FILE=$(python -m certifi)            # macOS python.org Python i
 python scripts/fetch_waveforms.py --stations dev --days 2019-07-06     # 98 MB, ~3 dk
 python producers/waveform_producer.py --stations dev \
   --start 2019-07-06T00:00:00Z --end 2019-07-07T00:00:00Z --speed max
+# Katalog (UC2 eşleştirmesi ve UC3 için): yeni kurulan kümede yalnızca BİR kez (ikinci kez yüklersen mesajlar çiftlenir)
+python producers/catalog_producer.py --start 2019-06-04T00:00:00Z --end 2020-01-15T00:00:00Z --speed max
 ```
 
 **4. Hive tabloları (bir kez) ve job'lar.**
@@ -78,10 +80,11 @@ git pull                                              # eew5-* senaryoları main
 export SSL_CERT_FILE=$(python -m certifi)
 python scripts/fetch_waveforms.py --stations dev --days 2019-07-04     # ~60 MB; koşudan ÖNCE indir
 docker compose up -d --build && scripts/hive.sh init  # küme zaten açıksa yeniden başlatma
+python producers/catalog_producer.py --start 2019-06-04T00:00:00Z --end 2020-01-15T00:00:00Z --speed max  # yalnız yeni kümede, bir kez (3. adım)
 mkdir -p export && caffeinate -i python scripts/uc4_eew_live.py --only eew5-m64 --export export/eew5 2>&1 | tee export/eew5-m64.log
 ```
 M7.1 için `--days 2019-07-06` ve `--only eew5-m71`. Koşu boyunca bilgisayar açık ve şarjda kalsın, ağır iş yapılmasın (`caffeinate` yalnız macOS'ta var; Windows/Linux'ta onu sil ve uykuyu kapat).
-Bitince `export/eew5` klasörünü, `export/eew5-m64.log` dosyasını ve makine bilgisini (`sysctl -n machdep.cpu.brand_string`,
+Bitince `export/eew5` klasörünü, `export/eew5-m64.log` dosyasını ve makine bilgisini (macOS `sysctl -n machdep.cpu.brand_string`, WSL/Linux `lscpu | grep "Model name"`,
 Docker Desktop'ta ayrılan CPU/RAM) zip'leyip gönder.
 
 **5. Puanlama (kurs scorer'ı).**
