@@ -35,7 +35,7 @@ OUT_COLS = [("rtype", StringType()), ("candidate_id", StringType()), ("state", S
             ("first_trigger_event_ms", LongType()), ("stations", ArrayType(StringType())),
             ("catalog_event_id", StringType()), ("catalog_version", IntegerType()), ("event_ms", LongType()),
             ("n_stations", IntegerType()), ("features", MapType(StringType(), DoubleType())),
-            ("prediction", DoubleType()), ("baseline", DoubleType()), ("alerted", BooleanType()),
+            ("prediction", DoubleType()), ("baseline", DoubleType()), ("alerted", BooleanType()), ("alert_tier", StringType()),
             ("third_chunk_arrival_wall_ms", LongType()), ("ready_wall_ms", LongType()),
             ("stats_json", StringType()), ("emitted_wall_ms", LongType())]
 OUT_SCHEMA = StructType([StructField(n, t) for n, t in OUT_COLS])
@@ -151,7 +151,7 @@ def sink(a, rules, model, spark):
         preds = (df.filter("rtype = 'prediction'")
                  .select("run_id", F.col("candidate_id").alias("entity_id"), "features", "prediction", "baseline",
                          "alerted", F.lit(False).alias("is_warmup"), "event_ms", "third_chunk_arrival_wall_ms",
-                         "ready_wall_ms", "emitted_wall_ms", "first_trigger_event_ms", "stations")
+                         "ready_wall_ms", "emitted_wall_ms", "first_trigger_event_ms", "stations", "alert_tier")
                  .withColumn("model_name", F.lit(model["model_name"]))
                  .withColumn("model_version", F.lit(model["model_version"]))
                  .withColumn("dt", common.dt_col("event_ms")))
@@ -169,7 +169,8 @@ def sink(a, rules, model, spark):
                                                     "catalog_event_id", "catalog_version")).alias("value"))
                     .unionByName(preds.select(F.col("entity_id").alias("key"),
                                               F.to_json(F.struct(F.lit("UC4_ALERT").alias("state"), "entity_id",
-                                                                 "prediction", "alerted", "event_ms")).alias("value"))))
+                                                                 "prediction", "alerted", "alert_tier",
+                                                                 "event_ms")).alias("value"))))
             msgs.write.format("kafka").option("kafka.bootstrap.servers", common.KAFKA) \
                 .option("topic", a.candidates_topic).save()
         df.unpersist()

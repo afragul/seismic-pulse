@@ -155,8 +155,11 @@ def build_eew_labels(pred_keys: Iterable[Tuple[str, int]], cand_to_event: Dict[s
     return out
 
 
-def latest_labels(labels_df):
-    """Her (model_name, entity_id, event_ms) için en son değerlendirilen etiketi alır."""
+def latest_labels(labels_df, as_of_ms: Optional[int] = None):
+    """Her (model_name, entity_id, event_ms) için en son değerlendirilen etiketi alır.
+    as_of_ms verilirse o andan sonra üretilmiş etiketler görülmez (geçmiş tarihli değerlendirme geleceği bilmesin)."""
+    if as_of_ms is not None:
+        labels_df = labels_df.filter(F.col("evaluated_at_ms") <= as_of_ms)
     w = Window.partitionBy("model_name", "entity_id", "event_ms").orderBy(
         F.col("evaluated_at_ms").desc()
     )
@@ -245,19 +248,24 @@ def compute_metrics(joined_df, model_name: str, split_name: str) -> dict:
 
 
 def _load_cand_to_event(spark, pred_run_id: Optional[str]) -> Dict[str, str]:
-    cands = spark.read.parquet(f"{common.SEISMIC}/bounded/candidates_pq").filter(
-        F.col("catalog_event_id").isNotNull()
-    )
+    cands = spark.read.parquet(f"{common.SEISMIC}/bounded/candidates_pq")
     if pred_run_id:
         cands = cands.filter(F.col("run_id") == pred_run_id)
+    return final_matches(cands)
+
+
+def final_matches(cands) -> Dict[str, str]:
+    """candidate_id -> son durumdaki event_id. Boş eşleşmeler son durum seçildikten SONRA elenir:
+    önce elenirse geri çekilmiş bir eşleşmenin eski olayı geri gelir."""
     w = Window.partitionBy("candidate_id").orderBy(
         F.col("event_ms").desc(),
+        (F.col("state") == "REVISED").desc(),  # aynı andaki MATCHED'den sonradır
         F.col("catalog_version").desc(),
         F.col("emitted_wall_ms").desc(),
     )
     rows = (
         cands.withColumn("_rn", F.row_number().over(w))
-        .filter(F.col("_rn") == 1)
+        .filter((F.col("_rn") == 1) & F.col("catalog_event_id").isNotNull())
         .select("candidate_id", "catalog_event_id")
         .collect()
     )
@@ -333,7 +341,7 @@ def main():
             newly_labeled, revised = 0, 0
             try:
                 prev_raw = spark.read.parquet(labels_path).filter(F.col("model_name") == a.model_name)
-                prev_latest = latest_labels(prev_raw).select(
+                prev_latest = latest_labels(prev_raw, as_of_ms).select(
                     "entity_id", "event_ms",
                     F.col("label_status").alias("prev_status"),
                     F.col("label").alias("prev_label"),
@@ -368,7 +376,7 @@ def main():
             new_df.unpersist()
 
         labels = spark.read.parquet(labels_path).filter(F.col("model_name") == a.model_name)
-        lbl_latest = latest_labels(labels)
+        lbl_latest = latest_labels(labels, iso_ms(a.as_of) if a.as_of else None)
 
         joined = preds.join(
             lbl_latest,

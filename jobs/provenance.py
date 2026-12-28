@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -40,10 +41,16 @@ def record_run(spark, a, rules, run_kind: str):
         offsets = ""
         q = info.query
         try:
-            if q is not None and q.lastProgress:
-                offsets = json.dumps({s["description"]: s.get("endOffset") for s in q.lastProgress["sources"]})
-        except Exception:  # noqa: BLE001
-            pass
+            if q is not None:
+                if q.lastProgress:
+                    offsets = json.dumps({s["description"]: s.get("endOffset") for s in q.lastProgress["sources"]})
+                else:
+                    print(f"UYARI [{a.run_id}]: sorgu hiç batch bitirmedi, source_offsets boş yazılıyor",
+                          file=sys.stderr, flush=True)
+            # q None ise koşu Kafka'dan akış okumuyor (eğitim/değerlendirme): source_offsets bilerek boş.
+        except Exception as e:  # noqa: BLE001  satırın yazılması offset hatası yüzünden engellenmesin
+            print(f"UYARI [{a.run_id}]: Kafka offset'leri alınamadı, source_offsets boş: {e!r}",
+                  file=sys.stderr, flush=True)
         row = [(a.run_id, "A-pyspark", run_kind, ASSETS_VERSION, code_commit(), rules["rule_version"],
                 info.feature_version, info.model_versions, offsets, str(getattr(a, "replay_speed", "")),
                 getattr(a, "replay_offset_ms", None), int(rules["uc1"]["lateness_ms"]), start,
@@ -56,4 +63,19 @@ def record_run(spark, a, rules, run_kind: str):
                   "replay_speed string, replay_offset_ms bigint, reorder_lateness_ms bigint, "
                   "start_time timestamp, end_time timestamp")
         df = spark.createDataFrame(row, schema).select(*cols)
-        df.coalesce(1).write.mode("append").parquet(f"{common.SEISMIC}/bounded/experiment_runs")
+        append_row(spark, df, a.run_id, run_kind, start)
+
+
+def append_row(spark, df, run_id: str, run_kind: str, start: datetime):
+    """Önce koşuya özel klasöre yazılır, sonra tabloya taşınır. Doğrudan append edilirse aynı anda biten iki job
+    (ör. UC1 ve UC2) tablonun ortak _temporary klasörünü birbirinin altından siler ve bir koşunun satırı kaybolur."""
+    name = f"{run_id}-{run_kind}-{int(start.timestamp() * 1000)}"
+    table, staging = f"{common.SEISMIC}/bounded/experiment_runs", f"{common.SEISMIC}/_staging/experiment_runs/{name}"
+    df.coalesce(1).write.mode("overwrite").parquet(staging)
+    path = spark._jvm.org.apache.hadoop.fs.Path
+    fs = path(staging).getFileSystem(spark._jsc.hadoopConfiguration())
+    fs.mkdirs(path(table))
+    part = next(s.getPath() for s in fs.listStatus(path(staging)) if s.getPath().getName().startswith("part-"))
+    if not fs.rename(part, path(f"{table}/{name}.parquet")):
+        raise OSError(f"experiment_runs satırı taşınamadı: {name}")
+    fs.delete(path(staging), True)

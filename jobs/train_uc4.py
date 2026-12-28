@@ -42,6 +42,11 @@ def read_run(spark, table: str, run_id: str):
     return spark.read.parquet(f"{common.SEISMIC}/bounded/{table}").filter(F.col("run_id") == run_id)
 
 
+def parse_tiers(s: str) -> list:
+    """'HIGH:5.0,SEVERE:6.0' -> [{"tier": "HIGH", "min": 5.0}, ...]"""
+    return [{"tier": n, "min": float(v)} for n, v in (x.split(":") for x in s.split(",") if x)]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-id", required=True)
@@ -50,6 +55,7 @@ def main():
     ap.add_argument("--model-version", default="v1")
     ap.add_argument("--rule-version", default="v1")
     ap.add_argument("--reg-param", type=float, default=0.0)
+    ap.add_argument("--alert-tiers", default="", help="v2 alanı alert_tier için kademeler, örn. HIGH:5.0")
     ap.add_argument("--assets", default=os.path.join(common.ROOT, "data"))
     ap.add_argument("--replay-speed", default="bounded-train")
     ap.add_argument("--replay-offset-ms", type=int, default=None)
@@ -57,6 +63,7 @@ def main():
     local = os.path.join(common.ROOT, "models", MODEL_NAME, f"{a.model_version}.json")
     if os.path.exists(local):
         sys.exit(f"{local} zaten var: modeller üzerine yazılmaz, yeni --model-version ver")
+    tiers = parse_tiers(a.alert_tiers)
     rules = load_rules(a.rule_version)
     tr_end, va_end = iso_ms(TRAIN_END), iso_ms(VAL_END)
 
@@ -93,6 +100,8 @@ def main():
                  "coefficients": {"intercept": float(fit.intercept),
                                   **dict(zip(uc4.FEATURES, map(float, fit.coefficients)))},
                  "alert_threshold": 4.0, "baseline": sum(train_mags) / len(train_mags)}
+        if tiers:
+            model["alert_tiers"] = tiers
 
         # Değerlendirme canlıdaki skorlama fonksiyonuyla; Spark'ın tahminiyle aynı olduğu da doğrulanır
         spark_pred = {r["entity_id"]: r["prediction"] for r in fit.transform(vec).select("entity_id", "prediction").collect()}

@@ -15,6 +15,7 @@ from typing import Dict
 from . import ROOT
 
 MODELS_DIR = os.path.join(ROOT, "models")
+DEFAULT_ALERT_TIER = "STANDARD"  # config/avro/predictions_avro_v2.avsc içindeki varsayılanla aynı
 
 
 def load_model(name: str, version: str) -> dict:
@@ -37,3 +38,10 @@ def score(model: dict, features: Dict[str, float]) -> float:
         return 1.0 / (1.0 + math.exp(-z))
     e = math.exp(z)
     return e / (1.0 + e)
+
+
+def alert_tier(model: dict, prediction: float) -> str:
+    """Tahminin alarm kademesi. Kademeler modelden gelir: "alert_tiers": [{"tier": "HIGH", "min": 5.0}, ...];
+    tahminin ulaştığı en yüksek eşikli kademe seçilir. Alanı olmayan modeller (v0, v1) hep STANDARD verir."""
+    reached = [t for t in model.get("alert_tiers", []) if prediction >= t["min"]]
+    return max(reached, key=lambda t: t["min"])["tier"] if reached else DEFAULT_ALERT_TIER

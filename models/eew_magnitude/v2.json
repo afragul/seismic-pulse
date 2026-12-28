@@ -9,13 +9,19 @@
     "mean_log_dist"
   ],
   "coefficients": {
-    "intercept": 5.263194718439177,
-    "mean_log10_pd": 0.6310795863693458,
-    "mean_tauc": 0.12092529202818036,
-    "mean_log_dist": 0.9326325319910379
+    "intercept": 4.822879804250859,
+    "mean_log10_pd": 0.49633864537399447,
+    "mean_tauc": 0.13561825469677535,
+    "mean_log_dist": 0.6324191955591462
   },
   "alert_threshold": 4.0,
   "baseline": 2.928797250859107,
+  "alert_tiers": [
+    {
+      "tier": "HIGH",
+      "min": 5.0
+    }
+  ],
   "train_window": [
     "2010-01-01T00:00:00Z",
     "2018-01-01T00:00:00Z"
@@ -25,24 +31,24 @@
     "2019-01-01T00:00:00Z"
   ],
   "reg_param": 0.1,
-  "run_id": "train-uc4-v2",
+  "run_id": "train-uc4-v2b",
   "source_runs": [
-    "uc4-train-uc1",
-    "uc4-train-uc2"
+    "uc4-train-uc1b",
+    "uc4-train-uc2b"
   ],
   "metrics": {
     "train": {
       "n": 291,
-      "mae": 0.17827030229532256,
+      "mae": 0.19428164183948704,
       "mae_baseline": 0.3134783481536594,
-      "hits": 4,
-      "misses": 5,
+      "hits": 0,
+      "misses": 9,
       "false_alarms": 0,
-      "mean_error_big": -0.3637639027653171
+      "mean_error_big": -0.6074490256104434
     },
     "val": {
       "n": 15,
-      "mae": 0.18562701846675086,
+      "mae": 0.21088270968856115,
       "mae_baseline": 0.30325315005727377,
       "hits": 0,
       "misses": 0,

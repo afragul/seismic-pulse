@@ -7,8 +7,8 @@ Referans kural build/build_fixtures.py::reference_uc1 ile birebir aynıdır
   * görülmüş başlangıç zamanları sınırsız büyümez (dedup_memory_ms kadar tutulur),
   * dakikalık istasyon sağlığı ve trigger_id üretir.
 
-Zaman: buradaki her şey olay zamanıdır (_event_ms). Duvar saati (_wall_ms)
-bu modüle hiç girmez; Spark tarafı çıktıya ekler.
+Zaman: buradaki her karar olay zamanıyla verilir (_event_ms). Duvar saati (_wall_ms) hiçbir karara girmez;
+tek istisna, parçanın geliş saatinin (isteğe bağlı rx_wall_ms) UC4 gecikmesi için p3s kaydına taşınmasıdır.
 """
 from __future__ import annotations
 
@@ -29,6 +29,13 @@ def chunk_end_ms(start_ms: int, n_samples: int, fs: float) -> int:
     return start_ms + int(round(n_samples * 1000.0 / fs))
 
 
+def arrival_wall_ms(received_ms: int, end_ms: int, realtime_offset_ms: Optional[int]) -> int:
+    """Parçanın Kafka'ya geliş saati. Kafka timestamp'i olay zamanı olduğundan geliş saati mesajda yoktur; --speed 1'de
+    producer parçayı bittiği anda gönderir: bitiş + replay_offset_ms. Offset yoksa Spark'ın parçayı aldığı an kullanılır
+    (önceki batch'i beklerken geçen süreyi içermez)."""
+    return received_ms if realtime_offset_ms is None else min(received_ms, end_ms + realtime_offset_ms)
+
+
 def trigger_id(seed_id: str, kind: str, t_ms: int, rule_version: str) -> str:
     return hashlib.sha1(f"{seed_id}|{kind}|{t_ms}|{rule_version}".encode()).hexdigest()[:16]
 
@@ -40,6 +47,7 @@ class Channel:
       {"type": "late", start_event_ms, n_samples}            (side output)
       {"type": "health", minute_event_ms, chunks, duplicates, chunks_too_late, gap_seconds, mean_delay_ms}
       {"type": "p3s", trigger_id, trigger_event_ms, pd, tauc, ready_event_ms}   (UC4 özellikleri)
+          + received_wall_ms: 3 s penceresini tamamlayan parçanın geliş saati (parçada rx_wall_ms varsa)
     p3s: her TRIGGER_ON'dan sonraki ilk 3 s ham hız (counts/duyarlılık) penceresinden Pd ve tau_c.
     Pencere yalnızca o 3 s boyunca tutulur (en çok 300 sayı); boşluk sıfırlaması gelirse pencere bırakılır.
     """
@@ -65,7 +73,7 @@ class Channel:
         self.pruned_at: int = s.get("pruned_at", 0)   # dedup belleğinin en son budandığı kanal zamanı
         self.caps: list = s.get("caps", [])            # açık 3 s pencereleri: {tid, t, v: [...]}
         self.caps_dropped: int = s.get("caps_dropped", 0)
-        # serbest bırakılmış ama sinyal işlemesi henüz yapılmamış parçalar: (start, samples, fs, reset)
+        # serbest bırakılmış ama sinyal işlemesi henüz yapılmamış parçalar: (start, samples, fs, reset, rx_wall)
         # Kararlar (sıra, duplicate, geç, boşluk) parça gelir gelmez verilir; DSP birleştirilip toplu yapılır.
         self.pending: list = []
 
@@ -126,6 +134,8 @@ class Channel:
             return out
         delay = max(0, self.wm - end)  # geldiğinde kanal zamanı bu parçanın sonunu ne kadar geçmişti
         self.buf[s] = {"samples": list(chunk["samples"]), "fs": fs, "delay": delay}
+        if chunk.get("rx_wall_ms"):  # parça L kadar tamponda bekler: geliş saati onunla saklanmalı
+            self.buf[s]["rx"] = int(chunk["rx_wall_ms"])
         if end > self.wm:
             self.wm = end
         self._release(self.wm, out)
@@ -161,7 +171,7 @@ class Channel:
                 self.resets += 1
             if self.last_end is not None and s > self.last_end:
                 h[3] += s - self.last_end
-            self.pending.append((s, samples, fs, reset))
+            self.pending.append((s, samples, fs, reset, c.get("rx", 0)))
             self.last_end = chunk_end_ms(s, len(samples), fs)
         # sağlık: serbest bırakılan akış bu dakikayı geçtiyse dakika kapanmıştır
         # sağlık: dakika kapanır, ya serbest bırakılan akış dakikanın sonunu geçtiğinde ya da
@@ -198,20 +208,24 @@ class Channel:
             ratios = fast.recursive_stalta(fast.bandpass(v, self.bp), self.sl, fs)
             n_out = len(out)
             self._triggers(ratios, times, out)
-            self._capture(v, times, fs, out, out[n_out:])
+            ends = np.cumsum([len(g[1]) for g in group])
+            self._capture(v, times, fs, out, out[n_out:], lambda k: group[int(np.searchsorted(ends, k, side="right"))][4])
             i = j
         self.pending = []
 
-    def _capture(self, v, times, fs: float, out: List[dict], new: List[dict]):
+    def _capture(self, v, times, fs: float, out: List[dict], new: List[dict], rx_of):
         """Açık P pencerelerine bu grubun örneklerini ekler; yeni TRIGGER_ON'lar için pencere açar.
-        Pencere dolunca Pd ve tau_c hesaplanıp 'p3s' kaydı çıkar."""
+        Pencere dolunca Pd ve tau_c hesaplanıp 'p3s' kaydı çıkar. rx_of(k): k. örneği taşıyan parçanın geliş saati."""
         need = int(round(self.P_WINDOW_S * fs))
         idx_of = {int(t): k for k, t in enumerate(times)} if new else {}
+        last = {}  # tid -> pencerenin son örneğinin bu gruptaki sırası
         for c in self.caps:  # önceki gruplardan açık kalanlar: baştan devam
+            last[c["tid"]] = need - len(c["v"]) - 1
             c["v"].extend(v[: need - len(c["v"])].tolist())
         for tr in new:
             if tr["kind"] == "TRIGGER_ON":
                 k = idx_of[tr["trigger_event_ms"]]
+                last[tr["trigger_id"]] = k + need - 1
                 self.caps.append({"tid": tr["trigger_id"], "t": tr["trigger_event_ms"], "v": v[k:k + need].tolist()})
         still = []
         for c in self.caps:
@@ -219,6 +233,9 @@ class Channel:
                 pd_m, tauc = sh.pd_tauc(c["v"][:need], fs)
                 out.append({"type": "p3s", "trigger_id": c["tid"], "trigger_event_ms": c["t"], "pd": float(pd_m),
                             "tauc": float(tauc), "ready_event_ms": c["t"] + int(round(need * 1000.0 / fs))})
+                rx = rx_of(last[c["tid"]])
+                if rx:
+                    out[-1]["received_wall_ms"] = rx
             else:
                 still.append(c)
         self.caps = still

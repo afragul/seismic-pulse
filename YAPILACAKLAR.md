@@ -17,6 +17,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Sıralama tamponu, duplicate, geç chunk, gap reset, health (`pulse/uc1.py`) | | ✅ | 5 fixture × L=1s/5s geçiyor |
 | Spark job, live + bounded (`jobs/uc1_job.py`) | | ✅ | `dev-live-001` = `dev-bnd-001` |
 | Dev günü scorer: precision / recall / latency | | ✅ | P 0,40 · R 0,38 · medyan 100 ms (`dev-live-001`) |
+| station_health eksiksizliği | | ✅ | `dev-live-004`: 7.195 / 7.200; eksik 5 satır her istasyonun 23:59 dakikası (akış bitince dakikayı kapatacak veri gelmiyor), diğer dakikalar tam. Rapor metni: `rapora_eklenecekler.md` #10 |
 | Tam veri (14 gün) scorer sonuçları | | ✅ | P %24,39 · R %47,36 · medyan 120 ms (`full-live-001`) |
 | İsteğe bağlı: v1'i iyileştirme denemesi, ikisini de raporla | | ⏳ | M7.1 günü yoğunluk nedeniyle recall düşük |
 
@@ -34,7 +35,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Hücre başına `event_id → son sürüm` haritası (revizyon hücre değiştirebilir) | | ✅ | `pulse/uc3.py`, 140 hücre |
 | Slot tick'lerinde (00/06/12/18 UTC) tüm hücreler için özellikler, `available_at ≤ t` | | ✅ | `jobs/uc3_job.py` (`uc3-live-002` = `uc3-bnd-002`) |
 | `region_profiles_pq` tablosu (kontrat) | | ✅ | 24.640 satır (`uc3-bnd-002`) |
-| `forecast_m3_7d` lojistik regresyon (Spark MLlib) + base rate `1 − exp(−7λ)` | | ✅ | `jobs/train_uc3.py` → `models/forecast_m3_7d/v1.json` (`train-uc3-v1`) |
+| `forecast_m3_7d` lojistik regresyon (Spark MLlib) + base rate `1 − exp(−7λ)` | | ✅ | `jobs/train_uc3.py` → `models/forecast_m3_7d/v1.json` (`train-uc3-v1`). **Sınırlama:** uzun dönem oranları 2000–2017'nin tamamından, eğitim satırları sonraki eğitim yıllarını görüyor (2018/2019 değerlendirmesi etkilenmiyor). Rapor metni #11, #14; düzeltme v2 için: genişleyen ortalama |
 | Etiketler: `t + 14 gün`de karar, öncesi `PENDING_LABEL` | | ✅ | `pulse/uc3.py::delayed_label`, `tests/test_uc3.py` |
 | Warm-up: 2019-07-04 öncesi slotlar `is_warmup` | | ✅ | `uc3-live-002` / `uc3-bnd-002` |
 | Kabul: 3 hücrenin n_30d'si bağımsız Hive sorgusuyla aynı | | ✅ | 5/5 hücre `exact_match=true` (`uc3-bnd-002`) |
@@ -50,9 +51,9 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Hariç kalan olayları büyüklük ve istasyona göre raporla (pick ±1 s) | | ✅ | Resmi Spark raporu (`v1.json`): 492 olaydan 306 kullanıldı, 186 elendi (`174 pick_mismatch`, `11 no_candidate`, `1 no_window`); en çok `CI.ISA..HHZ` (27), `CI.WOR..HHZ` (25), `CI.CCC..HHZ` (17) |
 | v1 modeli Spark MLlib ile: 2010–2017 eğitim, 2018 doğrulama | | ✅ | `train-uc4-v1` → `models/eew_magnitude/v1.json` + HDFS + 4 ortak ML tablosu; train (n=291) MAE 0,1783 (taban 0,3135), val (n=15) MAE 0,1856 (taban 0,3033) |
 | MAE 2018 ve 2019 canlı; M≥4 için hit / miss / false alarm | | ✅ | 2018 val MAE 0,1856; 2019-07-06 Dev canlı (`dev-uc4-v1-live-001`, n=1021) MAE 0,3880; M≥4: 12 hit / 60 miss / 10 false alarm (DISCARDED adaya alarm = false) |
-| Gecikmeler: scoring ve end-to-end, medyan + p95 | | ✅ | `--speed 1` (`scripts/uc4_eew_live.py`): M6.4 L=5s scoring 9030 / e2e 10813 ms, L=1s 5991 / 8738 ms; M7.1 L=5s 7047 / 10538 ms, L=1s 6061 / 9361 ms (tek büyük olayda med=p95) |
-| `--speed 1` pencerelerinde M6.4 ve M7.1 için şehir başına lead time, blind zone şehirleri | | ✅ | S=3,5 km/s. M6.4 (`eew-m64-l5`/`l1`): BZ = Ridgecrest, Trona, Barstow (LA 22,26→25,16 s, Las Vegas 28,90→31,80 s). M7.1 (`eew-m71-l5-002`/`eew-m71-l1-003`): L=5s BZ = Ridgecrest, Trona, Barstow (-0,55 s); L=1s Barstow BZ dışı (+4,02 s), LA 24,92→29,48 s, Las Vegas 32,30→36,87 s |
-| Gecikme bütçesi L=1s ve 5s için; büyük depremlerde düşük tahmin var mı | | ✅ | L=5s→1s M6.4'te 2,91 s (33,76→30,85 s), M7.1'de 4,57 s (32,23→27,66 s) kazanç. Büyük depremlerde düşük tahmin belirgin: 2019-07-06 M≥4 ort. hata -0,441 (n=22), M6.4→M5,09 (-1,31), M7.1→M5,00 (-2,10) |
+| Gecikmeler: scoring ve end-to-end, medyan + p95 | | ✅ | `--speed 1` (`scripts/uc4_eew_live.py`), **28 Ara yeniden ölçüldü:** M6.4 L=5s scoring 9929 / e2e 32468 ms, L=1s 8039 / 22448 ms; M7.1 L=5s 11833 / 37030 ms, L=1s 9981 / 28987 ms (`eew4-m64-l5`, `eew4-m64-l1`, `eew4-m71-l5`, `eew4-m71-l1`; tek büyük olayda med=p95). Eski `eew-*` sayıları kullanılmamalı: geliş saati geç kaydediliyordu ve deprem Spark açılırken oynatılıyordu. 1 saatlik pencerelerin tamamı koşulmadı |
+| `--speed 1` pencerelerinde M6.4 ve M7.1 için şehir başına lead time, blind zone şehirleri | | ✅ | S=3,5 km/s, `eew4-*`. Blind zone L=1s: Ridgecrest, Trona, Barstow; L=5s: ayrıca Bakersfield, Lancaster. LA: M6.4 14,55→24,57 s, M7.1 13,16→21,20 s (L=5s→1s); Las Vegas: 21,19→31,21 s, 20,55→28,59 s |
+| Gecikme bütçesi L=1s ve 5s için; büyük depremlerde düşük tahmin var mı | | ✅ | L=5s→1s (`eew4-*`) M6.4'te 10,0 s (41,5→31,5 s), M7.1'de 8,0 s (44,0→36,0 s) kazanç; fark L'den büyük çünkü micro-batch 8-13 s sürüyor. Büyük depremlerde düşük tahmin belirgin: 2019-07-06 M≥4 ort. hata -0,441 (n=22), M6.4→M5,09 (-1,31), M7.1→M5,00 (-2,10) |
 
 ## ML platformu (Kappa puanının parçası)
 | İş | Sahip | Durum | Not |
@@ -65,12 +66,12 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 ## Deneyler (Kappa 15 · Robustness 20)
 | # | İş | Sahip | Durum | Not |
 |---|---|---|---|---|
-| 1 | Reconciliation: 14 gün live vs bounded, her farkı sınıflandır | | ✅ | `triggers`, `candidates`, `predictions` 0/0 fark; `station_health` kopya sebebi sınıflandırıldı |
+| 1 | Reconciliation: 14 gün live vs bounded, her farkı sınıflandır | | 🟡 | `triggers`, `candidates`, `predictions` 0/0 fark; `station_health` kopya sebebi sınıflandırıldı. `scripts/reconcile.py` artık `candidates`, `predictions` ve `region_profiles` tablolarını da karşılaştırıyor; `full-*` ve `uc3-*` çiftlerinde çalıştırılıp çıktısı rapora konacak **28 Ara, Dev:** `exp3b-v1-uc2` (live) ile `exp1b-v1-uc2-bnd` (bounded): 3796 aday geçişi ve 980 tahmin birebir AYNI; tam veride (`full-uc2-live-001` / `full-uc2-bnd-001`) ve `region_profiles` için henüz koşulmadı |
 | 2 | Late-data: bir gün `--jitter 0/5` × L=1s/5s, tetik / aday / geç chunk sayıları | | ✅ | `exp2-j{0,5}-l{1,5}-uc{1,2}` doğrulandı; `j5-l1` altında 57.226 geç chunk |
-| 3 | v2: tetik eşiği 4,0 → 3,5 (`config/rules/v2.json`), bir modelin v2'si + yeni varsayılanlı alan; Hive'da karşılaştırma, switch / rollback, Avro şema çözümleme | | ✅ | `eew_magnitude:v2` (`exp3-v2-m2-uc2`), rollback (`exp3-rollback-v1-uc2`), Hive & `fastavro` `alert_tier='STANDARD'` OK |
-| 4 | Fault tolerance: M7.1 saatinde job'u öldür, yeniden başlat; kayıp / tekrar yok, recovery süresi | | ✅ | `exp4-ft-crash` `SIGKILL` + checkpoint recovery: 0 kayıp / 0 kopya (13.574 trigger, 14.400 health) |
-| 5 | Performans: 14 gün `--speed max`, paralellik 1/2/4; `--speed 1` gecikmeleri; Avro vs Parquet boyut ve sorgu süresi | | ✅ | PAR 1→4 2,66× batch hızlanma; 14 gün Avro 74,85 MB vs Parquet 124,36 MB; Hive süreleri ölçüldü |
-| 6 | Provenance: her koşu `experiment_runs` satırı | | ✅ | `jobs/provenance.py` |
+| 3 | v2: tetik eşiği 4,0 → 3,5 (`config/rules/v2.json`), bir modelin v2'si + yeni varsayılanlı alan; Hive'da karşılaştırma, switch / rollback, Avro şema çözümleme | | ✅ | **Dev tier (5 istasyon, 2019-07-06; tam veride koşulmadı).** Gerçek v2: `train-uc4-v2b` (306 olay, reg 0,1; doğrulama MAE 0,211, v1 0,186). v1 `exp3b-v1-uc2`: 980 tahmin, ort. 2,8298, 21 alarm, MAE 0,388. v2 `exp3b-v2-uc1` + `exp3b-v2-uc2`: 1099 tahmin, ort. 2,8568, 12 alarm, MAE 0,479. v1 modeline dönüş `exp3b-rollback-uc2` (kural v2): 1099 tahmin, 25 alarm, MAE 0,399. v2 modeli daha iyi değil; deney sürüm geçişini gösterir. Hive: eski Avro dosyası (`dev-uc2-live-001`, 980 kayıt) `alert_tier='STANDARD'` okunuyor. Dev gününde en yüksek v2 tahmini 4,558 olduğu için `HIGH` (≥ 5,0) hiç oluşmadı. Eski `exp3-v2-m2-uc2` sayıları (ort. 3,0500, 209 alarm) eğitilmemiş bir model dosyasından geldiği için raporda kullanılmamalı |
+| 4 | Fault tolerance: M7.1 saatinde job'u öldür, yeniden başlat; kayıp / tekrar yok, recovery süresi | | ✅ | `exp4-ft-crash` `SIGKILL` + checkpoint recovery: 0 kayıp / 0 kopya (13.574 trigger, 14.400 health). **28 Ara, Dev:** `exp4b-ft-uc1` ve `exp4b-ft-uc2` SIGKILL sonrası ilk batch'e kadar yaklaşık 64 s ve 62 s; `dev-live-004` ve `exp4b-ref-uc2` ile birebir AYNI (11.454 tetik, 7.195 health, 3.796 aday geçişi, 980 tahmin). UC3: `exp4b-ft-uc3` yaklaşık 100 s, `exp4b-ref-uc3` ile birebir AYNI (126.000 profil, 126.000 tahmin) |
+| 5 | Performans: 14 gün `--speed max`, paralellik 1/2/4; `--speed 1` gecikmeleri; Avro vs Parquet boyut ve sorgu süresi | | 🟡 | PAR 1→4 2,66× batch hızlanma (1,07 milyon parça; 14 günün tamamıyla koşulmadı); 14 gün Avro 74,85 MB vs Parquet 124,36 MB; Hive süreleri ölçüldü |
+| 6 | Provenance: her koşu `experiment_runs` satırı | | ✅ | `jobs/provenance.py`. **28 Ara, Hive:** 39 satır, 28 run_id, her (run_id, run_kind) tekil; `source_offsets` yalnız Kafka okumayan `train-uc4-v2b`de boş (`export/rapor/experiment_runs_tekillik.txt`). Offset alınamazsa artık uyarı yazılıyor. `TableWriter` HDFS rename sonucunu kontrol ediyor, başarısızsa staging silinmeden hata veriyor (`tests/test_table_writer.py`) |
 
 ## Teslim (Rapor ve demo 10)
 | İş | Sahip | Durum | Not |
@@ -81,7 +82,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Rapor: her kabul kontrolü ve deney için bir bölüm (run_id + scorer çıktısı + Hive ekran görüntüsü) | | ⏳ | |
 | Rapor: en zor veri problemleri, başka track neyi farklı yapardı | | ⏳ | watermark pushdown, S3 hızı, scorer belirsizliği |
 | `.zip`: kod, config, Hive DDL, Avro şemaları, kural ve model JSON'ları | | ⏳ | |
-| Sunum + canlı demo: kısa bir pencereyi replay et, tetik ve adayları göster, Hive'da sorgula | | ⏳ | |
+| Sunum + canlı demo: kısa bir pencereyi replay et, tetik ve adayları göster, Hive'da sorgula | | 🟡 | demo hazır: `python scripts/demo.py` (~6,5 dk; `demo-28-1513`: M7.1 uyarısı +32 s, katalogla MATCHED). Yedek: `--replay-log` |
 
 ## Önerilen sıra
 1. **Şimdi (disk gerekmez):** UC3, UC4 eğitimi, ML platform tabloları, deney 2 ve 3 (Dev tier).
