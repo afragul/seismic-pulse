@@ -96,7 +96,10 @@ class TableWriter:
             rel = p.getParent().toString()[len(self.fs.makeQualified(self.Path(staging)).toString()):].lstrip("/")
             dest_dir = self.Path(f"{base}/{rel}") if rel else self.Path(base)
             self.fs.mkdirs(dest_dir)
-            self.fs.rename(p, self.Path(dest_dir, prefix + name))
+            # rename başarısızsa False döner (hata fırlatmaz): kontrol etmeden staging silinirse veri kaybolur.
+            # Hata fırlatınca batch başarısız olur, staging yerinde kalır ve Spark aynı batch'i yeniden dener.
+            if not self.fs.rename(p, self.Path(dest_dir, prefix + name)):
+                raise OSError(f"{table}: {p} -> {dest_dir}/{prefix}{name} taşınamadı, staging silinmedi")
         self.fs.delete(self.Path(staging), True)
 
 

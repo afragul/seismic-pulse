@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -40,10 +41,16 @@ def record_run(spark, a, rules, run_kind: str):
         offsets = ""
         q = info.query
         try:
-            if q is not None and q.lastProgress:
-                offsets = json.dumps({s["description"]: s.get("endOffset") for s in q.lastProgress["sources"]})
-        except Exception:  # noqa: BLE001
-            pass
+            if q is not None:
+                if q.lastProgress:
+                    offsets = json.dumps({s["description"]: s.get("endOffset") for s in q.lastProgress["sources"]})
+                else:
+                    print(f"UYARI [{a.run_id}]: sorgu hiç batch bitirmedi, source_offsets boş yazılıyor",
+                          file=sys.stderr, flush=True)
+            # q None ise koşu Kafka'dan akış okumuyor (eğitim/değerlendirme): source_offsets bilerek boş.
+        except Exception as e:  # noqa: BLE001  satırın yazılması offset hatası yüzünden engellenmesin
+            print(f"UYARI [{a.run_id}]: Kafka offset'leri alınamadı, source_offsets boş: {e!r}",
+                  file=sys.stderr, flush=True)
         row = [(a.run_id, "A-pyspark", run_kind, ASSETS_VERSION, code_commit(), rules["rule_version"],
                 info.feature_version, info.model_versions, offsets, str(getattr(a, "replay_speed", "")),
                 getattr(a, "replay_offset_ms", None), int(rules["uc1"]["lateness_ms"]), start,

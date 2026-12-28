@@ -17,6 +17,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Sıralama tamponu, duplicate, geç chunk, gap reset, health (`pulse/uc1.py`) | | ✅ | 5 fixture × L=1s/5s geçiyor |
 | Spark job, live + bounded (`jobs/uc1_job.py`) | | ✅ | `dev-live-001` = `dev-bnd-001` |
 | Dev günü scorer: precision / recall / latency | | ✅ | P 0,40 · R 0,38 · medyan 100 ms (`dev-live-001`) |
+| station_health eksiksizliği | | ✅ | `dev-live-004`: 7.195 / 7.200; eksik 5 satır her istasyonun 23:59 dakikası (akış bitince dakikayı kapatacak veri gelmiyor), diğer dakikalar tam. Rapor metni: `rapora_eklenecekler.md` #10 |
 | Tam veri (14 gün) scorer sonuçları | | ✅ | P %24,39 · R %47,36 · medyan 120 ms (`full-live-001`) |
 | İsteğe bağlı: v1'i iyileştirme denemesi, ikisini de raporla | | ⏳ | M7.1 günü yoğunluk nedeniyle recall düşük |
 
@@ -34,7 +35,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | Hücre başına `event_id → son sürüm` haritası (revizyon hücre değiştirebilir) | | ✅ | `pulse/uc3.py`, 140 hücre |
 | Slot tick'lerinde (00/06/12/18 UTC) tüm hücreler için özellikler, `available_at ≤ t` | | ✅ | `jobs/uc3_job.py` (`uc3-live-002` = `uc3-bnd-002`) |
 | `region_profiles_pq` tablosu (kontrat) | | ✅ | 24.640 satır (`uc3-bnd-002`) |
-| `forecast_m3_7d` lojistik regresyon (Spark MLlib) + base rate `1 − exp(−7λ)` | | ✅ | `jobs/train_uc3.py` → `models/forecast_m3_7d/v1.json` (`train-uc3-v1`) |
+| `forecast_m3_7d` lojistik regresyon (Spark MLlib) + base rate `1 − exp(−7λ)` | | ✅ | `jobs/train_uc3.py` → `models/forecast_m3_7d/v1.json` (`train-uc3-v1`). **Sınırlama:** uzun dönem oranları 2000–2017'nin tamamından, eğitim satırları sonraki eğitim yıllarını görüyor (2018/2019 değerlendirmesi etkilenmiyor). Rapor metni #11, #14; düzeltme v2 için: genişleyen ortalama |
 | Etiketler: `t + 14 gün`de karar, öncesi `PENDING_LABEL` | | ✅ | `pulse/uc3.py::delayed_label`, `tests/test_uc3.py` |
 | Warm-up: 2019-07-04 öncesi slotlar `is_warmup` | | ✅ | `uc3-live-002` / `uc3-bnd-002` |
 | Kabul: 3 hücrenin n_30d'si bağımsız Hive sorgusuyla aynı | | ✅ | 5/5 hücre `exact_match=true` (`uc3-bnd-002`) |
@@ -70,7 +71,7 @@ Durum: ✅ bitti · 🟡 kısmen · ⏳ başlanmadı · ⛔ engelli
 | 3 | v2: tetik eşiği 4,0 → 3,5 (`config/rules/v2.json`), bir modelin v2'si + yeni varsayılanlı alan; Hive'da karşılaştırma, switch / rollback, Avro şema çözümleme | | ✅ | **Dev tier (5 istasyon, 2019-07-06; tam veride koşulmadı).** Gerçek v2: `train-uc4-v2b` (306 olay, reg 0,1; doğrulama MAE 0,211, v1 0,186). v1 `exp3b-v1-uc2`: 980 tahmin, ort. 2,8298, 21 alarm, MAE 0,388. v2 `exp3b-v2-uc1` + `exp3b-v2-uc2`: 1099 tahmin, ort. 2,8568, 12 alarm, MAE 0,479. v1 modeline dönüş `exp3b-rollback-uc2` (kural v2): 1099 tahmin, 25 alarm, MAE 0,399. v2 modeli daha iyi değil; deney sürüm geçişini gösterir. Hive: eski Avro dosyası (`dev-uc2-live-001`, 980 kayıt) `alert_tier='STANDARD'` okunuyor. Dev gününde en yüksek v2 tahmini 4,558 olduğu için `HIGH` (≥ 5,0) hiç oluşmadı. Eski `exp3-v2-m2-uc2` sayıları (ort. 3,0500, 209 alarm) eğitilmemiş bir model dosyasından geldiği için raporda kullanılmamalı |
 | 4 | Fault tolerance: M7.1 saatinde job'u öldür, yeniden başlat; kayıp / tekrar yok, recovery süresi | | ✅ | `exp4-ft-crash` `SIGKILL` + checkpoint recovery: 0 kayıp / 0 kopya (13.574 trigger, 14.400 health). **28 Ara, Dev:** `exp4b-ft-uc1` ve `exp4b-ft-uc2` SIGKILL sonrası ilk batch'e kadar yaklaşık 64 s ve 62 s; `dev-live-004` ve `exp4b-ref-uc2` ile birebir AYNI (11.454 tetik, 7.195 health, 3.796 aday geçişi, 980 tahmin). UC3: `exp4b-ft-uc3` yaklaşık 100 s, `exp4b-ref-uc3` ile birebir AYNI (126.000 profil, 126.000 tahmin) |
 | 5 | Performans: 14 gün `--speed max`, paralellik 1/2/4; `--speed 1` gecikmeleri; Avro vs Parquet boyut ve sorgu süresi | | 🟡 | PAR 1→4 2,66× batch hızlanma (1,07 milyon parça; 14 günün tamamıyla koşulmadı); 14 gün Avro 74,85 MB vs Parquet 124,36 MB; Hive süreleri ölçüldü |
-| 6 | Provenance: her koşu `experiment_runs` satırı | | ✅ | `jobs/provenance.py` |
+| 6 | Provenance: her koşu `experiment_runs` satırı | | ✅ | `jobs/provenance.py`. **28 Ara, Hive:** 39 satır, 28 run_id, her (run_id, run_kind) tekil; `source_offsets` yalnız Kafka okumayan `train-uc4-v2b`de boş (`export/rapor/experiment_runs_tekillik.txt`). Offset alınamazsa artık uyarı yazılıyor. `TableWriter` HDFS rename sonucunu kontrol ediyor, başarısızsa staging silinmeden hata veriyor (`tests/test_table_writer.py`) |
 
 ## Teslim (Rapor ve demo 10)
 | İş | Sahip | Durum | Not |

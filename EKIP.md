@@ -84,7 +84,7 @@ Teknoloji spike'ının sonuçları ve karşılaşılan sorunlar: [docs/spike.md]
 
 | Parça | Durum |
 |---|---|
-| Kurulum, kurs paketi, testler | ✅ |
+| Kurulum, kurs paketi, testler | ✅ 114 test (`tests` 108 + `seismohelpers` 6) |
 | UC1 çekirdeği (`pulse/uc1.py`), 5 fixture × L=1s/5s | ✅ 20/20 test |
 | Teknoloji spike (keyed state, timer, live = bounded, Avro → Hive) | ✅ [docs/spike.md](docs/spike.md) |
 | UC1 Spark job'u (`jobs/uc1_job.py`), live + bounded, idempotent yazım | ✅ Dev günü üzerinde puanlanıyor |
